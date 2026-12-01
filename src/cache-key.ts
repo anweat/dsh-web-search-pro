@@ -25,6 +25,8 @@ export interface PlatformCacheInput {
   count: number
   authProfile?: string
   rulePack?: string
+  /** The Chrome profile OpenCLI drives, for platforms an OpenCLI backend can answer (another profile may be logged in differently). Absent when unset, so existing keys are unchanged. */
+  opencliProfile?: string
 }
 
 function canonical(value: unknown): unknown {

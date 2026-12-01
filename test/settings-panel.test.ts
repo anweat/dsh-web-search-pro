@@ -9,7 +9,7 @@ test('settings panel covers every non-secret Web Search Pro configuration field'
     'fetchDefaultChars', 'exaContentsPerUrlChars', 'exaContentsTotalChars',
     'exaApiKeyEnv', 'jinaApiKeyEnv', 'githubTokenEnv', 'twitterAuthTokenEnv', 'twitterCt0Env',
     'bochaApiKeyEnv', 'bochaBaseUrl', 'bochaSummary', 'deepseekFetch', 'searxngUrl', 'openalexMailto',
-    'enableCliBackends', 'opencliEnabled', 'agentReachEnabled', 'providerId', 'registerProvider', 'toolSurface', 'playwright',
+    'enableCliBackends', 'opencliEnabled', 'opencliProfile', 'agentReachEnabled', 'providerId', 'registerProvider', 'toolSurface', 'playwright',
     'ttlSeconds', 'memoryCacheEntries', 'rrfConstant', 'freshnessBoost', 'freshnessDays', 'authorityBoost',
     'authorityDomains', 'dbPath', 'allowProxyFakeIp', 'platformRules', 'customPlatforms', 'browserBindings', 'platformBackends', 'cliAdapters', 'verbose',
   ])

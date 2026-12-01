@@ -10,8 +10,10 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { Store } from './store.ts'
 import type { ResolvedConfig } from './config.ts'
 import { effectiveChain } from './default-chain.ts'
+import { OPENCLI_SITE_OF } from './cli/opencli-sites.ts'
+import { opencliProfileOf } from './cli/opencli-profile.ts'
 import {
-  EngineError,
+  EngineError, OPENCLI_PLATFORMS,
   type Engine, type EngineDeps, type SearchOutcome, type EngineSearchOptions, type UsageRecorder,
 } from './engines.ts'
 import { customCliAdapter, customCliProviderId, customKeyProblem, customPlatformAdapter } from './providers/platforms.ts'
@@ -545,6 +547,7 @@ export class SearchRouter {
       usage: this.usageRecorder(),
       enableCli: cfg.enableCliBackends,
       opencliEnabled: cfg.opencliEnabled,
+      ...cfg.opencliProfile ? { opencliProfile: cfg.opencliProfile } : {},
       agentReachEnabled: cfg.agentReachEnabled,
       allowProxyFakeIp: cfg.allowProxyFakeIp,
       ...browser !== undefined ? { browser } : {},
@@ -586,6 +589,7 @@ export class SearchRouter {
       usage: this.usageRecorder(),
       enableCli: cfg.enableCliBackends,
       opencliEnabled: cfg.opencliEnabled,
+      ...cfg.opencliProfile ? { opencliProfile: cfg.opencliProfile } : {},
       agentReachEnabled: cfg.agentReachEnabled,
       allowProxyFakeIp: cfg.allowProxyFakeIp,
       ...browser !== undefined ? { browser } : {},
@@ -774,7 +778,7 @@ export class SearchRouter {
     const multi = !platform && opts.multi && ids.length > 1
     const bindings = platform ? undefined : this.bindingsOf(ids)
     const cacheKey = platform
-      ? createPlatformCacheKey({ platform: platform.id, query: query || platform.url || platform.id, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {} })
+      ? createPlatformCacheKey({ platform: platform.id, query: query || platform.url || platform.id, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {}, ...opencliProfileOf(cfg.opencliProfile) && (OPENCLI_SITE_OF[platform.id] || OPENCLI_PLATFORMS[platform.id]) ? { opencliProfile: opencliProfileOf(cfg.opencliProfile)! } : {} })
       : createSearchCacheKey({ query, engines: ids, count, multi, ...opts.exa ? { exa: opts.exa as Record<string, unknown> } : {}, ...bindings ? { browser: bindings } : {} })
     const memoryKey = cacheKey + ':count=' + count
     const run = (signal: AbortSignal | undefined): Promise<RouterSearchResult> => this.runSearch({ opts, query, nq, ids, count, multi, cacheKey, memoryKey, ...platform ? { platform } : {} }, signal)

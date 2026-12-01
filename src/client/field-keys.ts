@@ -31,7 +31,7 @@ export function labelKey(field: string): string {
 /** The fields whose dictionary has a `<key>Help` text (a longer explanation behind the `?`). */
 export const WITH_HELP: ReadonlySet<string> = new Set([
   'engines', 'toolSurface', 'allowProxyFakeIp', 'deepseekFetch', 'registerProvider', 'evidence.sourcePolicy', 'sources.priority', 'sources.disabled', 'evidence.judge.mode', 'evidence.hybridBorderline',
-  'evidence.judge.allowLlm', 'evidence.coverage.mode', 'evidence.coverage.thresholds.weak', 'rrfConstant', 'freshnessBoost', 'authorityBoost', 'enableCliBackends', 'opencliEnabled', 'agentReachEnabled',
+  'evidence.judge.allowLlm', 'evidence.coverage.mode', 'evidence.coverage.thresholds.weak', 'rrfConstant', 'freshnessBoost', 'authorityBoost', 'enableCliBackends', 'opencliEnabled', 'opencliProfile', 'agentReachEnabled',
   'evidence.autoProviders', 'timeoutMs', 'ttlSeconds', 'sources.budget.total', 'sources.budget.daily', 'bochaSummary',
 ])
 

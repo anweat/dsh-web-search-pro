@@ -26,7 +26,7 @@ export const CONFIG_GROUPS: Readonly<Record<ConfigGroupId, readonly string[]>> =
   cli: ['cliAdapters'],
   evidence: ['evidence', 'fetchDefaultChars', 'exaContentsPerUrlChars', 'exaContentsTotalChars'],
   runtime: [
-    'enableCliBackends', 'opencliEnabled', 'agentReachEnabled', 'twitterAuthToken', 'twitterAuthTokenEnv', 'twitterCt0', 'twitterCt0Env',
+    'enableCliBackends', 'opencliEnabled', 'opencliProfile', 'agentReachEnabled', 'twitterAuthToken', 'twitterAuthTokenEnv', 'twitterCt0', 'twitterCt0Env',
     'playwright', 'customPlatforms', 'platformRules', 'browserBindings', 'providerId', 'registerProvider', 'provider', 'timeoutMs',
   ],
   advanced: ['ttlSeconds', 'memoryCacheEntries', 'rrfConstant', 'freshnessBoost', 'freshnessDays', 'authorityBoost', 'authorityDomains', 'dbPath', 'verbose'],

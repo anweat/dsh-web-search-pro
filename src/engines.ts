@@ -17,6 +17,7 @@ import { sourcesOfSearchPage } from './search-page.ts'
 import { cliSpecEngine, specEnv } from './cli/engine.ts'
 import { builtinSpecById } from './cli/builtin-specs.ts'
 import { buildArgv, missingEnv, parseCliOutput } from './cli/runner.ts'
+import { classifyOpencliConnect, opencliProfileArgs, opencliProfileProblem } from './cli/opencli-profile.ts'
 import { SAVE_LOGIN_COMMAND } from './login-script.ts'
 
 /**
@@ -126,6 +127,8 @@ export interface EngineDeps {
   cliEnv?: Readonly<Record<string, string>>
   enableCli: boolean
   opencliEnabled: boolean
+  /** Chrome profile OpenCLI drives (`--profile`), from the `opencliProfile` setting. */
+  opencliProfile?: string
   agentReachEnabled: boolean
   allowProxyFakeIp: boolean
   /** Browser service (dsh-browser, optional) for Playwright platform search + bundled opencli; resolved per call. */
@@ -573,9 +576,15 @@ export function opencliEngine(platform: string, deps: EngineDeps): Engine {
     async search(query, count, signal) {
       if (!adapter) throw new EngineError('opencli bundled backend unavailable for ' + platform, 'ENGINE_UNAVAILABLE', false)
       const browser = requireBrowser(deps.browser, 'opencli', 'opencli ' + platform + ' search')
-      const res = await browser.opencli([adapter, 'search', query, '-f', 'yaml'], { timeoutMs: 45_000, signal })
+      const profileProblem = opencliProfileProblem(deps.opencliProfile)
+      if (profileProblem) throw new EngineError('opencli ' + platform + ' search not run: ' + profileProblem + '（在 wsp 设置 `opencliProfile` 里改正，或留空）', 'ENGINE_UNAVAILABLE', false)
+      // `--profile` is a root option: it goes before the adapter name.
+      const res = await browser.opencli([...opencliProfileArgs(deps.opencliProfile), adapter, 'search', query, '-f', 'yaml'], { timeoutMs: 45_000, signal })
       if (res.code !== 0) {
         const msg = res.stderr.trim() || res.stdout.trim() || 'exit ' + res.code
+        // Several Chrome profiles connected with none chosen, or the chosen one not connected: say that, not "browser session connected?".
+        const profile = classifyOpencliConnect(msg)
+        if (profile) throw new EngineError('opencli ' + platform + ' search failed: ' + profile.message + '（' + profile.hint + '）', 'ENGINE_UNAVAILABLE', false)
         throw new EngineError('opencli ' + platform + ' search failed (browser session connected?): ' + msg.slice(0, 200), 'ENGINE_UNAVAILABLE', false)
       }
       let rows: any[] = []

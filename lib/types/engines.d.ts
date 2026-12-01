@@ -130,6 +130,8 @@ export interface EngineDeps {
     cliEnv?: Readonly<Record<string, string>>;
     enableCli: boolean;
     opencliEnabled: boolean;
+    /** Chrome profile OpenCLI drives (`--profile`), from the `opencliProfile` setting. */
+    opencliProfile?: string;
     agentReachEnabled: boolean;
     allowProxyFakeIp: boolean;
     /** Browser service (dsh-browser, optional) for Playwright platform search + bundled opencli; resolved per call. */

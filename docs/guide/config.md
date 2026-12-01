@@ -90,6 +90,7 @@
 | | `exaContentsTotalChars` | `30000` | `read.contents` 全部 URL 合计字符数 | |
 | 平台与运行时 | `enableCliBackends` | `true` | 允许本机 CLI 后端（bili、yt-dlp、OpenCLI、Agent Reach 等） | |
 | | `opencliEnabled` | `true` | 允许 OpenCLI 后端 | |
+| | `opencliProfile` | 空 | OpenCLI 使用的 Chrome profile（别名或 id，`opencli profile list` 可查看），以 `--profile` 传给每次搜索；Chrome 里有多个 profile 连着 OpenCLI 时必填，留空 = OpenCLI 自己的默认。1–64 个字符，不含空白，不以 `-` 开头 | |
 | | `agentReachEnabled` | `true` | 允许 Agent Reach 后端 | |
 | | `twitterAuthToken` / `twitterAuthTokenEnv` | — / `TWITTER_AUTH_TOKEN` | twitter-cli 的 Cookie 值（可选后备才需要） | |
 | | `twitterCt0` / `twitterCt0Env` | — / `TWITTER_CT0` | 同上 | |

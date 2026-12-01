@@ -85,7 +85,7 @@ export function fakeOpencli(sites: Record<string, FakeSite>, options: { version?
     heredoc('HELP_' + site.toUpperCase().replace(/[^A-Z]/g, ''), (s.help ?? OPENCLI_SILENT_HELP).replace('SITE', site)),
     '    exit 0',
     '  fi',
-    '  printf \'%s\\n\' "$*" >> "$(dirname "$0")/argv.log"',
+    '  printf \'%s\\n\' "$ROOT$*" >> "$(dirname "$0")/argv.log"',
     s.stdout ? heredoc('OUT_' + site.toUpperCase().replace(/[^A-Z]/g, ''), s.stdout) : '',
     s.stderr ? heredoc('ERR_' + site.toUpperCase().replace(/[^A-Z]/g, ''), s.stderr).replace(/^cat </, 'cat >&2 <') : '',
     '  exit ' + (s.code ?? 0),
@@ -95,6 +95,10 @@ export function fakeOpencli(sites: Record<string, FakeSite>, options: { version?
     ? '*) echo "error: unknown command \'$1\'" >&2; exit 2;;'
     : '*) cat \'' + FIXTURES + 'live-opencli2-unknown-command.json\'; exit 2;;'
   return [
+    // The root option `--profile X` goes before the subcommand (real opencli); it is remembered in $ROOT so `argv.log` shows it, and every call lands in `calls.log`.
+    'ROOT=""',
+    'if [ "$1" = "--profile" ]; then ROOT="--profile $2 "; shift 2; fi',
+    'printf \'%s\\n\' "$ROOT$*" >> "$(dirname "$0")/calls.log"',
     'case "$1" in',
     '--version) echo "' + version + '";;',
     'list) if [ "$2" = "--help" ]; then cat \'' + FIXTURES + 'help/opencli-list.txt\'; elif [ "$2" = "-f" ]; then cat \'' + FIXTURES + (generation === 1 ? 'opencli-list.json' : 'live-opencli2-list-page.json') + '\'; fi;;',
