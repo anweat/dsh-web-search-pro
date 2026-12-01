@@ -129,6 +129,7 @@ export declare function discoverOpencliSite(site: string, options?: DiscoverOpti
  * Anything else (COMMAND_EXEC, FETCH_ERROR, HTTP_ERROR, ...) keeps OpenCLI's own message.
  */
 export declare const OPENCLI_ERROR_CODES: CliErrorCodesSpec;
+export declare const NOT_LOGGED_IN: string[];
 /** The spec that runs `opencli <site> search` for one platform, or undefined when the generated spec is invalid (a site named like a write command). */
 export declare function opencliSearchSpec(platform: string, entry: OpencliSite, options?: {
     silent?: boolean;

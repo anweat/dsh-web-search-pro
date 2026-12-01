@@ -39,6 +39,8 @@
 
    **多个 Chrome profile：** 每个装了 Browser Bridge 扩展的 Chrome profile 是 OpenCLI 的一个独立 profile，登录态各不相同。连了多个时 OpenCLI 要求选一个：在设置 `opencliProfile` 里填别名或 id（`opencli profile list`），或运行 `opencli profile use <名字>`。没有选、或选的那个没有连接时，失败会明确说明这一点（不是未登录）；`list`、`--version` 这类不碰浏览器的调用不带 `--profile`。
 
+   **登录 profile（dsh-browser 的 `loginProfiles`）：** dsh-browser 能给每个平台指定登录用的 Chrome profile 时，opencli 搜索会用它：设置 `opencliProfile` 优先；没填就按 dsh-browser 给这个平台指定的 profile 传 `--profile`（该 profile 没有填 opencli 别名则不传，用 OpenCLI 默认）；都没有就和以前一样。每次搜索的结果（能用、需要登录、被拦、限流、profile 没连接……）会回报给 dsh-browser，未登录的提示会写明要在哪个 Chrome profile 里登录。`sources.status` 在 dsh-browser 有 profile 时按 profile 分组显示各平台的登录状态（`profiles` 字段），平台各自的明细行默认折叠，`detail=true` 展开；旧版 dsh-browser 或没配 profile 时显示和以前完全一样。
+
 3. 就这样。插件优先用 PATH 上的独立 `opencli`；PATH 里没有时（桌面版宿主的 PATH 常常很短）再找常见的全局安装位置，见 [CLI 适配](./cli-adapters.md#找不到-opencli-时)。它直接使用那个 Chrome 的登录态；登录态过期时提示“在你的 Chrome 里登录 <站点> 后重试”。
 
 要点：

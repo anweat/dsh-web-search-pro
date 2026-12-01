@@ -8,11 +8,15 @@
  * on the error as `outcome`, so a chain's notes and `sources.status` can say what happened beyond the error code.
  */
 export type SearchPageOutcome = 'ok' | 'empty' | 'empty_unconfirmed' | 'needs_login' | 'captcha' | 'blocked' | 'rate_limited' | 'site_error' | 'network' | 'timeout' | 'contract_drift';
+/** What a platform search tells dsh-browser about the login of the Chrome profile it ran in (see `login-profile.ts`). */
+export type LoginOutcomeTag = 'ok' | 'needs_login' | 'empty_unconfirmed' | 'blocked' | 'rate_limited' | 'profile_disconnected' | 'error';
 export declare class EngineError extends Error {
     readonly code: string;
     readonly retryable: boolean;
     readonly retryAfterMs?: number | undefined;
     readonly outcome?: SearchPageOutcome | undefined;
+    /** Set by the code that read the tool's own failure (a risk control, a rate limit, a profile that is not connected): the login outcome it stands for. Not part of any message. */
+    loginOutcome?: LoginOutcomeTag;
     /**
      * `retryAfterMs`: the service's own wait hint (Retry-After); the router uses it as the cooldown.
      * `outcome`: the state of the search page that led to this error, when a `searchPage` verdict did.
