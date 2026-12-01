@@ -33,6 +33,9 @@ export interface CallOptions {
         authProfile?: string;
         rulePack?: string;
     };
+    login?: {
+        scope?: string[];
+    };
 }
 export interface ProviderCall {
     id: string;
@@ -113,6 +116,8 @@ export interface PipelineOptions {
     perProviderCount?: number;
     /** Options added to every call of a provider, by provider id (the platform's `url`, `authProfile`, `rulePack`). */
     providerOptions?: Readonly<Record<string, CallOptions>>;
+    /** Options added to the calls of every provider (the call's `loginScope`); `providerOptions` of the provider win. */
+    commonOptions?: CallOptions;
     /** Kept candidates whose pages are read (default `task.budget.fetchTopK`, else 4). */
     fetchTopK?: number;
     fetchConcurrency?: number;

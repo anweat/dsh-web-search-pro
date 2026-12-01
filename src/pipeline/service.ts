@@ -38,6 +38,8 @@ export interface EvidenceRequest extends TaskInput {
    * platform ran and every explicit provider failed (not for an empty answer, an abort, or a spent deadline).
    */
   allowFallback?: boolean | undefined
+  /** Browser login profiles (ids) the platform searches of this run may use. */
+  loginScope?: string[] | undefined
   /** `sources` entries to return. */
   count: number
   signal?: AbortSignal | undefined
@@ -212,6 +214,7 @@ export class EvidenceService {
       signal: request.signal,
       deadlineMs: budgetMs,
       ...engines?.length ? { engines: [...engines] } : {},
+      ...request.loginScope?.length ? { commonOptions: { login: { scope: request.loginScope } } } : {},
       ...callOptions && Object.keys(callOptions).length && platformId !== undefined && engines?.length ? { providerOptions: { [platformId]: callOptions } } : {},
       sourcesCount: request.count,
       maxScoreQuestions: cfg.evidence.maxJevQuestions,

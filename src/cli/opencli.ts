@@ -272,6 +272,21 @@ export const OPENCLI_ERROR_CODES: CliErrorCodesSpec = {
   usagePrefixes: ['commander.'],
 }
 
+/**
+ * The same spec with a persistent site session instead of an ephemeral tab (`--site-session persistent`; `--window background` stays,
+ * `--keep-tab false` goes). A spec without the silent options (the command does not take them) is returned unchanged.
+ */
+export function withWarmSession(spec: CliAdapterSpec): CliAdapterSpec {
+  const argv = spec.search.argv
+  const at = argv.indexOf('--site-session')
+  if (at < 0) return spec
+  const drop = new Set<number>([at, at + 1])
+  const keep = argv.indexOf('--keep-tab')
+  if (keep >= 0) { drop.add(keep); drop.add(keep + 1) }
+  const rest = argv.filter((_, i) => !drop.has(i))
+  return { ...spec, search: { ...spec.search, argv: [...rest, '--site-session', 'persistent'] } }
+}
+
 export const NOT_LOGGED_IN = ['not logged in', 'login required', 'please log in', 'please login', 'sign in', 'auth_required', 'requires login', '未登录', '请先登录']
 
 /** The spec that runs `opencli <site> search` for one platform, or undefined when the generated spec is invalid (a site named like a write command). */

@@ -52,6 +52,8 @@ export interface LoginProfileView {
     opencliProfile?: string;
     platforms: string[];
     default: boolean;
+    /** Platforms whose login strategies name this profile but that are not in `platforms` (their status rows are included). */
+    strategyPlatforms?: string[];
     connected: 'yes' | 'no' | 'unknown';
     contextId?: string;
     status: LoginStatusRow[];
@@ -81,5 +83,44 @@ export interface LoginProfileMethods {
         code?: string;
     }): void;
 }
-export type BrowserService = Pick<DshBrowserService, 'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'> & SearchPageMethod & LoginProfileMethods;
+/** One login profile a platform search may try, in order (the browser decides the order and which are worth trying). */
+export interface LoginPlanCandidate {
+    id: string;
+    label: string;
+    opencliProfile?: string;
+    skip?: {
+        reason: 'disconnected' | 'needs_login';
+        since?: string;
+    };
+}
+/** How the browser wants one platform's searches spread over login profiles. */
+export interface LoginPlan {
+    mode: 'fixed' | 'failover' | 'single';
+    candidates: LoginPlanCandidate[];
+    scope: {
+        source: 'user' | 'model' | 'none';
+        profiles: string[];
+        ignored?: string[];
+    };
+    /** Keep the site tab open between searches (`--site-session persistent`) instead of an ephemeral tab. */
+    warm: boolean;
+    note?: string;
+}
+/** The browser's login strategy and site queue: optional like the profile methods above. */
+export interface LoginStrategyMethods {
+    loginPlan?(input: {
+        platform: string;
+        scope?: string[];
+    }): LoginPlan | Promise<LoginPlan>;
+    /** Waits for this profile's turn on the site; rejects with code `SITE_BUSY` after 60 s, or with an AbortError. */
+    siteTurn?(input: {
+        platform: string;
+        profile: string;
+        signal?: AbortSignal;
+    }): Promise<{
+        release(): void;
+        waitedMs: number;
+    }>;
+}
+export type BrowserService = Pick<DshBrowserService, 'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'> & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods;
 export {};

@@ -16,6 +16,8 @@ export interface SearchCacheInput {
         authProfile?: string;
         rulePack?: string;
     }>;
+    /** `loginScope` of a call whose engines include an opencli platform (the browser's plan chooses among fewer profiles). */
+    loginScope?: string[];
 }
 export interface PlatformCacheInput {
     platform: string;
@@ -26,6 +28,8 @@ export interface PlatformCacheInput {
     rulePack?: string;
     /** The Chrome profile OpenCLI drives, for platforms an OpenCLI backend can answer (another profile may be logged in differently). Absent when unset, so existing keys are unchanged. */
     opencliProfile?: string;
+    /** The dsh-browser login profile (id) that answers, or answered, the search under the browser's login plan. Absent without a plan, so existing keys are unchanged. */
+    loginProfile?: string;
 }
 export declare function createSearchCacheKey(input: SearchCacheInput): string;
 /** True when a persisted cache key was minted with the current search version. */

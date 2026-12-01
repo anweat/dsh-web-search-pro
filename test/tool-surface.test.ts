@@ -24,14 +24,14 @@ registerHooks({
 })
 const { registerTools } = await import('../src/tools.ts')
 
-function harness(opts: { toolSurface?: 'indexed' | 'flat'; router?: any; fetch?: any; browser?: any; skill?: boolean; config?: Record<string, unknown> } = {}) {
+function harness(opts: { toolSurface?: 'indexed' | 'flat'; router?: any; evidence?: any; fetch?: any; browser?: any; skill?: boolean; config?: Record<string, unknown> } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wsp-surface-'))
   const config = resolveConfig({ dbPath: path.join(dir, 'store.db'), engines: ['ddg'], enableCliBackends: false, timeoutMs: 5_000, playwright: { enabled: true, snapshotDir: path.join(dir, 'shots') }, ...opts.config } as never)
   const store = new Store(config.dbPath)
   const definitions = new Map<string, any>()
   registerTools({
     ctx: { tools: { register: (d: any) => definitions.set(d.name, d) } } as any, config, dynamic: () => config, store,
-    router: opts.router ?? {} as any, fetch: opts.fetch ?? {} as any, ...opts.browser !== undefined ? { browser: opts.browser } : {},
+    router: opts.router ?? {} as any, ...opts.evidence ? { evidence: opts.evidence } : {}, fetch: opts.fetch ?? {} as any, ...opts.browser !== undefined ? { browser: opts.browser } : {},
     ...opts.toolSurface ? { toolSurface: opts.toolSurface } : {}, ...opts.skill !== undefined ? { skillAvailable: () => opts.skill! } : {},
   })
   return { dir, config, store, definitions, cleanup: () => { store.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
@@ -320,6 +320,32 @@ test('local actions return results that fit their closed output schemas (store l
     assert.equal((await callEnvelope(h.definitions, 'history.delete', { id: queryId })).error.code, 'NOT_FOUND')
     const cleared = await callAction(h.definitions, 'cache.clear', { olderThanDays: 1 })
     fit('cache.clear', cleared)
+  } finally { h.cleanup() }
+})
+
+test('search.run: loginScope is validated and reaches the router (platform, classic) and the evidence service; an empty scope is none', async () => {
+  const seen: any[] = []
+  const evidence: any[] = []
+  const router = {
+    registry: undefined,
+    search: async (opts: any) => { seen.push(opts); return { sources: [{ url: 'https://x.test/1', title: 'X' }], engine: 'zhihu', fromCache: false, enginesTried: ['zhihu'] } },
+  }
+  const h = harness({ router, evidence: { search: async (request: any) => { evidence.push(request); return { resultId: 'r', profile: 'general', needs: [], evidence: [], coveredNeeds: [], gaps: [], partial: false, notes: [], verification: { native: [], local: [] }, sources: [], engine: 'zhihu', enginesTried: [] } } } })
+  try {
+    await callAction(h.definitions, 'search.run', { platform: 'github', query: 'dsh', loginScope: ['work', 'work', 'home'] })
+    assert.deepEqual(seen[0].loginScope, ['work', 'home'])
+    await callAction(h.definitions, 'search.run', { query: 'dsh', loginScope: ['work'] })
+    assert.deepEqual(seen[1].loginScope, ['work'])
+    await callAction(h.definitions, 'search.run', { query: 'dsh', task: 'find dsh', loginScope: ['home'] })
+    assert.deepEqual(evidence[0].loginScope, ['home'])
+    await callAction(h.definitions, 'search.run', { platform: 'github', query: 'dsh', loginScope: [] })
+    assert.ok(!('loginScope' in seen[2]), 'an empty scope is no scope')
+    await callAction(h.definitions, 'search.run', { platform: 'github', query: 'dsh' })
+    assert.ok(!('loginScope' in seen[3]))
+    await assert.rejects(callAction(h.definitions, 'search.run', { platform: 'github', query: 'dsh', loginScope: ['Work Profile'] }), /loginScope ids/)
+    await assert.rejects(callAction(h.definitions, 'search.run', { query: 'dsh', loginScope: Array.from({ length: 9 }, (_, i) => 'p' + i) }), /more than 8/)
+    await assert.rejects(callAction(h.definitions, 'search.run', { query: 'dsh', loginScope: 'work' }), /expected array/)
+    assert.equal(seen.length, 4, 'a refused call never reached the router')
   } finally { h.cleanup() }
 })
 

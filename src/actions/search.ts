@@ -13,6 +13,7 @@ import { PROFILES, type Profile } from '../pipeline/types.ts'
 import type { EvidenceOutput } from '../pipeline/service.ts'
 import { ActionArgError, type ActionDef, type OutputNode } from './types.ts'
 import { formatSources } from './format.ts'
+import { LOGIN_SCOPE_MAX, loginScopeOf, loginScopeProblem } from '../login-profile.ts'
 
 const EVIDENCE_ITEM_SCHEMA: OutputNode = {
   type: 'object', additionalProperties: false,
@@ -95,6 +96,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
       url: { type: 'string', description: 'platform=rss only: the feed URL.' },
       authProfile: { type: 'string', description: 'platform only: domain-scoped dsh-browser auth profile.' },
       rulePack: { type: 'string', description: 'platform only: domain-scoped dsh-browser rule pack.' },
+      loginScope: { type: 'array', items: { type: 'string' }, description: 'Login platforms only: the dsh-browser login profile ids (see sources.status) this search may use, e.g. ["work"]. Pass it on every call while the user wants that scope; profiles outside it are never used. The user\'s own scope in dsh-browser wins over yours.' },
     },
     output: {
       type: 'object', additionalProperties: false,
@@ -122,6 +124,11 @@ export const SEARCH_ACTIONS: ActionDef[] = [
       const cfg = ctx.dynamic()
       const registry = ctx.router.registry ?? defaultProviderRegistry
       const evidenceFields = EVIDENCE_FIELDS.filter(key => args[key] !== undefined)
+      if (args.loginScope !== undefined) {
+        const problem = loginScopeProblem(args.loginScope)
+        if (problem) throw new ActionArgError(problem, 'Pass profile ids as listed by sources.status (at most ' + LOGIN_SCOPE_MAX + '), e.g. ["work"].')
+      }
+      const loginScope = loginScopeOf(args.loginScope)
       // Evidence mode: task or profile (any evidence field once a platform is named).
       const evidenceMode = Boolean(args.task || args.profile || (args.platform && evidenceFields.length))
       const runEvidence = async (query: string, extra: { engines?: string[]; platform?: { id: string; url?: string; authProfile?: string; rulePack?: string } }) => {
@@ -135,6 +142,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
           ...extra.engines ? { engines: extra.engines } : {},
           ...extra.platform ? { platform: extra.platform } : {},
           ...args.allowFallback !== undefined ? { allowFallback: args.allowFallback } : {},
+          ...loginScope ? { loginScope } : {},
           count: Math.min(Math.max(args.count ?? cfg.searchMaxResults, 1), 20),
           signal: ctx.signal,
         })
@@ -154,7 +162,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
           if (!query) throw new ActionArgError('query is required', 'Pass query or task.')
           return runEvidence(query, { platform: { id: resolved.id, ...resolved.url ? { url: resolved.url } : {}, ...resolved.authProfile ? { authProfile: resolved.authProfile } : {}, ...resolved.rulePack ? { rulePack: resolved.rulePack } : {} } })
         }
-        const result = await ctx.router.search({ query: args.query ?? '', count: args.count ?? 8, fresh: args.fresh ?? false, multi: false, signal: ctx.signal, platform: request })
+        const result = await ctx.router.search({ query: args.query ?? '', count: args.count ?? 8, fresh: args.fresh ?? false, multi: false, signal: ctx.signal, platform: request, ...loginScope ? { loginScope } : {} })
         return { platform: args.platform, sources: result.sources, engine: result.engine, ...result.backend ? { backend: result.backend } : {}, ...result.enginesTried ? { enginesTried: result.enginesTried } : {}, fromCache: result.fromCache, ...result.fallbackNote ? { fallbackNote: result.fallbackNote } : {} }
       }
       for (const key of ['url', 'authProfile', 'rulePack'] as const) if (args[key] !== undefined) throw new ActionArgError(key + ' only applies together with platform')
@@ -170,6 +178,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
         fresh: args.fresh ?? false,
         multi: args.multi ?? cfg.parallelEngines,
         signal: ctx.signal,
+        ...loginScope ? { loginScope } : {},
         ...hasExa ? { exa: {
           ...args.exaType ? { type: args.exaType as 'instant' | 'fast' | 'auto' | 'deep-lite' | 'deep' | 'deep-reasoning' } : {},
           ...args.includeDomains ? { includeDomains: args.includeDomains.split(',').map((s: string) => s.trim()).filter(Boolean) } : {},
