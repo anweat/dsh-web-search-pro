@@ -16,6 +16,8 @@ export interface SearchCacheInput {
   exa?: Record<string, unknown>
   /** Auth profile / rule pack bindings of the platform providers in `engines` (absent when none applies, so existing keys are unchanged). */
   browser?: Record<string, { authProfile?: string; rulePack?: string }>
+  /** `loginScope` of a call whose engines include an opencli platform (the browser's plan chooses among fewer profiles). */
+  loginScope?: string[]
 }
 
 export interface PlatformCacheInput {
@@ -27,6 +29,8 @@ export interface PlatformCacheInput {
   rulePack?: string
   /** The Chrome profile OpenCLI drives, for platforms an OpenCLI backend can answer (another profile may be logged in differently). Absent when unset, so existing keys are unchanged. */
   opencliProfile?: string
+  /** The dsh-browser login profile (id) that answers, or answered, the search under the browser's login plan. Absent without a plan, so existing keys are unchanged. */
+  loginProfile?: string
 }
 
 function canonical(value: unknown): unknown {

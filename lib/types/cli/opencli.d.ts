@@ -129,6 +129,11 @@ export declare function discoverOpencliSite(site: string, options?: DiscoverOpti
  * Anything else (COMMAND_EXEC, FETCH_ERROR, HTTP_ERROR, ...) keeps OpenCLI's own message.
  */
 export declare const OPENCLI_ERROR_CODES: CliErrorCodesSpec;
+/**
+ * The same spec with a persistent site session instead of an ephemeral tab (`--site-session persistent`; `--window background` stays,
+ * `--keep-tab false` goes). A spec without the silent options (the command does not take them) is returned unchanged.
+ */
+export declare function withWarmSession(spec: CliAdapterSpec): CliAdapterSpec;
 export declare const NOT_LOGGED_IN: string[];
 /** The spec that runs `opencli <site> search` for one platform, or undefined when the generated spec is invalid (a site named like a write command). */
 export declare function opencliSearchSpec(platform: string, entry: OpencliSite, options?: {

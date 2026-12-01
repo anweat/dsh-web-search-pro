@@ -32,6 +32,8 @@ export interface EvidenceRequest extends TaskInput {
      * platform ran and every explicit provider failed (not for an empty answer, an abort, or a spent deadline).
      */
     allowFallback?: boolean | undefined;
+    /** Browser login profiles (ids) the platform searches of this run may use. */
+    loginScope?: string[] | undefined;
     /** `sources` entries to return. */
     count: number;
     signal?: AbortSignal | undefined;

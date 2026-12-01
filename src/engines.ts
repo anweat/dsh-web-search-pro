@@ -19,7 +19,7 @@ import { builtinSpecById } from './cli/builtin-specs.ts'
 import { buildArgv, failureEnvelope, mapToolFailure, missingEnv, parseCliOutput } from './cli/runner.ts'
 import { OPENCLI_ERROR_CODES, NOT_LOGGED_IN as OPENCLI_NOT_LOGGED_IN } from './cli/opencli.ts'
 import type { ResolvedLogin } from './login-profile.ts'
-import { browserHasProfiles, LOGIN_PROFILES_HINT, loginOutcomeOf, profileDisconnectedProblem, profileLoginHint, reportLogin, resolveLoginProfile } from './login-profile.ts'
+import { browserHasProfiles, LOGIN_PROFILES_HINT, profileDisconnectedProblem, profileLoginHint, runWithLogin } from './login-profile.ts'
 import { classifyOpencliConnect, opencliProfileArgs, opencliProfileProblem } from './cli/opencli-profile.ts'
 import { SAVE_LOGIN_COMMAND } from './login-script.ts'
 
@@ -51,6 +51,8 @@ export interface SearchOutcome {
   backend?: string
   /** Short notes for the caller: backends skipped on the way, results dropped. */
   notes?: string[]
+  /** The browser login profile that produced the result (an opencli platform search that ran under a login plan); it keys the cache. */
+  loginProfile?: string
 }
 
 export interface Engine {
@@ -82,6 +84,8 @@ export interface EngineSearchOptions {
   browser?: { authProfile?: string; rulePack?: string }
   /** Feed URL of the `rss` platform (it has no fixed endpoint). */
   url?: string
+  /** Login profiles the caller allows platform searches to use (`loginScope`); absent = the browser's own choice. */
+  login?: { scope?: string[] }
 }
 
 export { EngineError }
@@ -603,8 +607,11 @@ async function opencliFailure(browser: BrowserService, platform: string, login: 
   return error
 }
 
-async function runOpencliSearch(browser: BrowserService, platform: string, adapter: string, login: ResolvedLogin, query: string, count: number, signal: AbortSignal | undefined): Promise<WebSearchSource[]> {
-  const res = await browser.opencli([...login.rootArgs, adapter, 'search', query, '-f', 'yaml'], { timeoutMs: 45_000, signal })
+/** Options of a warm search: a persistent site session in a background window (this route has no silent-option probe: the browser's plan decides). */
+const WARM_ARGS = ['--window', 'background', '--site-session', 'persistent'] as const
+
+async function runOpencliSearch(browser: BrowserService, platform: string, adapter: string, login: ResolvedLogin, query: string, count: number, signal: AbortSignal | undefined, warm = false): Promise<WebSearchSource[]> {
+  const res = await browser.opencli([...login.rootArgs, adapter, 'search', query, '-f', 'yaml', ...warm ? WARM_ARGS : []], { timeoutMs: 45_000, signal })
   if (res.code !== 0 || failureEnvelope(res.stdout)) throw await opencliFailure(browser, platform, login, res)
   let rows: any[] = []
   try {
@@ -629,27 +636,29 @@ export function opencliEngine(platform: string, deps: EngineDeps): Engine {
     label: 'OpenCLI ' + platform,
     needsBrowser: 'opencli',
     available: () => deps.enableCli && deps.opencliEnabled && !!adapter && !browserGap(deps.browser, 'opencli', ''),
-    async search(query, count, signal) {
+    async search(query, count, signal, options) {
       if (!adapter) throw new EngineError('opencli bundled backend unavailable for ' + platform, 'ENGINE_UNAVAILABLE', false)
       const browser = requireBrowser(deps.browser, 'opencli', 'opencli ' + platform + ' search')
       const profileProblem = opencliProfileProblem(deps.opencliProfile)
       if (profileProblem) throw new EngineError('opencli ' + platform + ' search not run: ' + profileProblem + '（在 wsp 设置 `opencliProfile` 里改正，或留空）', 'ENGINE_UNAVAILABLE', false)
-      // `--profile` is a root option: it goes before the adapter name. The setting wins; else the browser's login profile of this platform; else opencli's default.
-      const login = await resolveLoginProfile({ setting: deps.opencliProfile, browser, platform })
-      // The browser already knows this profile is not connected: fail at once instead of waiting for the extension (nothing to report).
-      if (login.connected === 'no') {
-        const problem = profileDisconnectedProblem(login, platform)
-        throw profileFailure('opencli ' + platform + ' search failed: ' + problem.message.replace(/^opencli: /, '') + '（' + problem.hint + '）')
-      }
-      try {
-        const sources = await runOpencliSearch(browser, platform, adapter, login, query, count, signal)
-        reportLogin(browser, login, platform, { outcome: 'ok' })
-        return { sources }
-      } catch (error) {
-        // One report per search, here: a cancelled search says nothing about the login and is not reported.
-        reportLogin(browser, login, platform, loginOutcomeOf(error, signal))
-        throw error
-      }
+      // `--profile` is a root option: it goes before the adapter name. One shared loop (login-profile.ts) picks the profile(s):
+      // the setting, else the browser's login plan (candidates, failover, site turn), else the browser's rule for the platform.
+      const { value, notes, profile } = await runWithLogin({
+        browser, platform, setting: deps.opencliProfile, scope: options?.login?.scope, signal,
+        run: (login, warm) => runOpencliSearch(browser, platform, adapter, login, query, count, signal, warm),
+        // The browser already knows this profile is not connected: fail at once instead of waiting for the extension (nothing to report).
+        disconnected: login => {
+          const problem = profileDisconnectedProblem(login, platform)
+          return profileFailure('opencli ' + platform + ' search failed: ' + problem.message.replace(/^opencli: /, '') + '（' + problem.hint + '）')
+        },
+        busy: (message, hint) => new EngineError('opencli ' + platform + ' search failed: ' + message + '（' + hint + '）', 'ENGINE_UNAVAILABLE', true),
+        exhausted: (message, hint, outcome) => {
+          const error = new EngineError('opencli ' + platform + ' search failed: ' + message + '（' + hint + '）', 'ENGINE_UNAVAILABLE', false)
+          error.loginOutcome = outcome
+          return error
+        },
+      })
+      return { sources: value, ...profile ? { loginProfile: profile } : {}, ...notes.length ? { notes } : {} }
     },
   }
 }

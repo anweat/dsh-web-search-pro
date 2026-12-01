@@ -38,6 +38,8 @@ export interface SearchOutcome {
     backend?: string;
     /** Short notes for the caller: backends skipped on the way, results dropped. */
     notes?: string[];
+    /** The browser login profile that produced the result (an opencli platform search that ran under a login plan); it keys the cache. */
+    loginProfile?: string;
 }
 export interface Engine {
     id: string;
@@ -77,6 +79,10 @@ export interface EngineSearchOptions {
     };
     /** Feed URL of the `rss` platform (it has no fixed endpoint). */
     url?: string;
+    /** Login profiles the caller allows platform searches to use (`loginScope`); absent = the browser's own choice. */
+    login?: {
+        scope?: string[];
+    };
 }
 export { EngineError };
 /** One metered request of a non-model provider (Bocha search): counted in the usage ledger, tokens n/a, price unknown. */

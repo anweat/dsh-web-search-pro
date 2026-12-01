@@ -114,6 +114,15 @@ test('pipeline: unavailable and cooling providers are not called; explicit engin
   assert.deepEqual(explicit.calls.map(c => c.id).sort(), ['arxiv', 'ddg'])
 })
 
+test('pipeline: commonOptions (the call\'s loginScope) reach every provider call; a provider\'s own options are added on top', async () => {
+  const h = harness()
+  await runPipeline(TASK, h.deps, { engines: ['ddg', 'github'], commonOptions: { login: { scope: ['work'] } }, providerOptions: { github: { url: 'https://f.test' } } })
+  assert.ok(h.calls.length >= 2)
+  for (const call of h.calls) assert.deepEqual(call.options?.login, { scope: ['work'] }, call.id)
+  assert.equal(h.calls.find(c => c.id === 'github')!.options?.url, 'https://f.test')
+  assert.equal(h.calls.find(c => c.id === 'ddg')!.options?.url, undefined)
+})
+
 test('pipeline: nothing usable or nothing found is an empty pack with notes; only runtime failures throw', async () => {
   const none = harness({ status: { ddg: { state: 'unavailable' }, bing: { state: 'unavailable' }, github: { state: 'cooldown' } } })
   const a = await runPipeline(TASK, none.deps)

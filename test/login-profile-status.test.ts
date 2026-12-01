@@ -120,3 +120,59 @@ test('sources.status: an old browser, empty profiles, a throwing or a hanging lo
     assert.doesNotMatch(renderResult('sources.status', status), /^profile |未归 profile/m)
   } finally { none.cleanup() }
 })
+
+test('sources.status: the effective strategy of each platform shows when it is not "single", with the scope the user set; the JSON field is declared', async () => {
+  const plans: Record<string, any> = {
+    zhihu: { mode: 'failover', candidates: [{ id: 'work', label: '工作' }, { id: 'home', label: '私人' }], scope: { source: 'user', profiles: ['work'] }, warm: false },
+    weibo: { mode: 'fixed', candidates: [{ id: 'work', label: '工作' }], scope: { source: 'none', profiles: [] }, warm: true },
+    xiaohongshu: { mode: 'single', candidates: [{ id: 'work', label: '工作' }], scope: { source: 'none', profiles: [] }, warm: false },
+  }
+  const asked: string[] = []
+  const h = boot(browserWith({ loginProfiles: async () => VIEW, loginPlan: (input: { platform: string }) => { asked.push(input.platform); if (input.platform === 'patreon') throw new Error('boom'); return plans[input.platform] } }))
+  try {
+    const status = await h.run({})
+    assert.ok(asked.includes('zhihu') && asked.includes('weibo'))
+    assert.deepEqual(status.loginStrategy.scope, { source: 'user', profiles: ['work'] })
+    assert.deepEqual(status.loginStrategy.platforms.find((p: any) => p.platform === 'zhihu'), { platform: 'zhihu', mode: 'failover', order: ['工作', '私人'], warm: false })
+    assert.equal(status.loginStrategy.platforms.some((p: any) => p.platform === 'patreon'), false, 'a plan that throws is no plan')
+    assert.ok(findAction('sources.status')!.output.properties.loginStrategy)
+    const text = renderResult('sources.status', status)
+    assert.match(text, /zhihu 可用 \[失败切换: 工作→私人\]/)
+    assert.match(text, /weibo 需要登录（检查过） \[固定: 工作\]/)
+    assert.match(text, /xiaohongshu 未检查 ·/, 'single: no tag')
+    assert.doesNotMatch(text, /xiaohongshu 未检查 \[/)
+    assert.match(text, /^范围（你设的）: 工作$/m)
+  } finally { h.cleanup() }
+  // Without loginPlan: no strategy field, no scope line, same lines as before.
+  const old = boot(browserWith({ loginProfiles: async () => VIEW }))
+  try {
+    const status = await old.run({})
+    assert.equal('loginStrategy' in status, false)
+    assert.doesNotMatch(renderResult('sources.status', status), /失败切换|范围（你设的）|\[固定/)
+  } finally { old.cleanup() }
+})
+
+test('sources.status: platforms a profile has only through a strategy follow the listed ones, marked, and are not repeated as unassigned', async () => {
+  const view = {
+    profiles: [{
+      id: 'wsp', label: 'wsp', platforms: ['tieba', 'douyin'], strategyPlatforms: ['zhihu', 'tieba', 7], default: false, connected: 'yes',
+      status: [{ platform: 'zhihu', action: 'search', state: 'needs_login', evidence: 'observed', at: '2026-12-01T10:00:00Z' }],
+    }],
+  }
+  const h = boot(browserWith({ loginProfiles: async () => view }))
+  try {
+    const status = await h.run({})
+    assert.deepEqual(status.profiles.profiles[0].strategyPlatforms, ['zhihu'], 'declared, cleaned, without what is already listed')
+    const text = renderResult('sources.status', status)
+    assert.match(text, /^profile wsp \(.*\): tieba 未检查 · douyin 未检查 · zhihu 需要登录（策略）$/m)
+    assert.ok(!/未归 profile 的登录平台: .*\bzhihu\b/.test(text), text)
+    assert.doesNotMatch(text, /^ {2}platform zhihu/m)
+  } finally { h.cleanup() }
+  // An older browser (no strategyPlatforms): no field, same line as before.
+  const old = boot(browserWith({ loginProfiles: async () => ({ profiles: [{ ...view.profiles[0], strategyPlatforms: undefined }] }) }))
+  try {
+    const status = await old.run({})
+    assert.equal('strategyPlatforms' in status.profiles.profiles[0], false)
+    assert.match(renderResult('sources.status', status), /^profile wsp \(.*\): tieba 未检查 · douyin 未检查$/m)
+  } finally { old.cleanup() }
+})

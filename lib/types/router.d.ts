@@ -38,6 +38,8 @@ export interface RouterSearchOptions {
      * `multi` and `exa` are ignored; `query` may be empty for a feed. `authProfile` / `rulePack` fall back to `browserBindings`.
      */
     platform?: PlatformRequest;
+    /** Browser login profiles (ids) the platform searches of this call may use; the browser's own scope is the default. */
+    loginScope?: string[];
 }
 export interface PlatformRequest {
     /** Platform id (route id, alias or full provider id, or a `customPlatforms` key). */

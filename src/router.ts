@@ -12,6 +12,7 @@ import type { ResolvedConfig } from './config.ts'
 import { effectiveChain } from './default-chain.ts'
 import { OPENCLI_SITE_OF } from './cli/opencli-sites.ts'
 import { opencliProfileOf } from './cli/opencli-profile.ts'
+import { expectedLoginProfile, loginScopeOf } from './login-profile.ts'
 import {
   EngineError, OPENCLI_PLATFORMS,
   type Engine, type EngineDeps, type SearchOutcome, type EngineSearchOptions, type UsageRecorder,
@@ -63,6 +64,8 @@ export interface RouterSearchOptions {
    * `multi` and `exa` are ignored; `query` may be empty for a feed. `authProfile` / `rulePack` fall back to `browserBindings`.
    */
   platform?: PlatformRequest
+  /** Browser login profiles (ids) the platform searches of this call may use; the browser's own scope is the default. */
+  loginScope?: string[]
 }
 
 export interface PlatformRequest {
@@ -777,11 +780,17 @@ export class SearchRouter {
     const count = Math.min(Math.max(opts.count, 1), 20)
     const multi = !platform && opts.multi && ids.length > 1
     const bindings = platform ? undefined : this.bindingsOf(ids)
+    // A platform an opencli backend can answer is cached per login profile: the profile the browser's plan expects to answer first (the one that
+    // produced a result keys what is stored, see runSearch). Only without the `opencliProfile` setting, and only when the browser has a plan.
+    const opencliAnswerable = (id: string): boolean => !!(OPENCLI_SITE_OF[id] || OPENCLI_PLATFORMS[id])
+    const scope = loginScopeOf(opts.loginScope)
+    const planned = !opencliProfileOf(cfg.opencliProfile) && ids.some(opencliAnswerable)
+    const expectedProfile = planned && platform ? await expectedLoginProfile(this.getBrowser(), platform.id, scope) : undefined
     const cacheKey = platform
-      ? createPlatformCacheKey({ platform: platform.id, query: query || platform.url || platform.id, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {}, ...opencliProfileOf(cfg.opencliProfile) && (OPENCLI_SITE_OF[platform.id] || OPENCLI_PLATFORMS[platform.id]) ? { opencliProfile: opencliProfileOf(cfg.opencliProfile)! } : {} })
-      : createSearchCacheKey({ query, engines: ids, count, multi, ...opts.exa ? { exa: opts.exa as Record<string, unknown> } : {}, ...bindings ? { browser: bindings } : {} })
+      ? createPlatformCacheKey({ platform: platform.id, ...expectedProfile ? { loginProfile: expectedProfile } : {}, query: query || platform.url || platform.id, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {}, ...opencliProfileOf(cfg.opencliProfile) && (OPENCLI_SITE_OF[platform.id] || OPENCLI_PLATFORMS[platform.id]) ? { opencliProfile: opencliProfileOf(cfg.opencliProfile)! } : {} })
+      : createSearchCacheKey({ query, engines: ids, count, multi, ...opts.exa ? { exa: opts.exa as Record<string, unknown> } : {}, ...bindings ? { browser: bindings } : {}, ...scope && planned ? { loginScope: scope } : {} })
     const memoryKey = cacheKey + ':count=' + count
-    const run = (signal: AbortSignal | undefined): Promise<RouterSearchResult> => this.runSearch({ opts, query, nq, ids, count, multi, cacheKey, memoryKey, ...platform ? { platform } : {} }, signal)
+    const run = (signal: AbortSignal | undefined): Promise<RouterSearchResult> => this.runSearch({ opts, query, nq, ids, count, multi, cacheKey, memoryKey, ...platform ? { platform } : {}, ...scope ? { scope } : {}, ...expectedProfile ? { expectedProfile } : {} }, signal)
     if (opts.fresh) return run(opts.signal)
     // skipSeam changes which engines can run, so it must be part of the flight identity.
     return this.searchFlights.do(memoryKey + (opts.skipSeam ? ':skipSeam' : ''), run, opts.signal)
@@ -803,10 +812,11 @@ export class SearchRouter {
   }
 
   private async runSearch(
-    p: { opts: RouterSearchOptions; query: string; nq: string; ids: string[]; count: number; multi: boolean; cacheKey: string; memoryKey: string; platform?: { id: string; url?: string; authProfile?: string; rulePack?: string } },
+    p: { opts: RouterSearchOptions; query: string; nq: string; ids: string[]; count: number; multi: boolean; cacheKey: string; memoryKey: string; platform?: { id: string; url?: string; authProfile?: string; rulePack?: string }; scope?: string[]; expectedProfile?: string },
     signal: AbortSignal | undefined,
   ): Promise<RouterSearchResult> {
-    const { opts, query, nq, ids, count, multi, cacheKey, memoryKey, platform } = p
+    const { opts, query, nq, ids, count, multi, platform, scope, expectedProfile } = p
+    let { cacheKey, memoryKey } = p
     const kind = platform ? 'platform' : 'search'
     const cfg = this.dynamic()
 
@@ -851,7 +861,7 @@ export class SearchRouter {
     if (multi) {
       // Every engine goes through the registry (probe, cooldown, quality gate,
       // attempts) in parallel; failures of one never cancel the others.
-      const input = { query, count, signal, skipSeam: opts.skipSeam ?? false, ...opts.exa ? { options: { exa: opts.exa } } : {} }
+      const input = { query, count, signal, skipSeam: opts.skipSeam ?? false, ...opts.exa || scope ? { options: { ...opts.exa ? { exa: opts.exa } : {}, ...scope ? { login: { scope } } : {} } } : {} }
       const results = await Promise.allSettled(ids.map(id => this.backends.runSelected(input, { preferred: [id], ...signal ? { signal } : {} })))
       if (signal?.aborted) throw signal.reason ?? new DOMException('This operation was aborted', 'AbortError')
       enginesTried.push(...ids)
@@ -890,6 +900,7 @@ export class SearchRouter {
         const options: EngineSearchOptions = {
           ...opts.exa && !platform ? { exa: opts.exa } : {},
           ...platform?.url ? { url: platform.url } : {},
+          ...scope ? { login: { scope } } : {},
           ...platform && (platform.authProfile || platform.rulePack) ? { browser: { ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {} } } : {},
         }
         const selected = await this.backends.runSelected(
@@ -901,6 +912,12 @@ export class SearchRouter {
         usedId = platform ? platform.id : selected.id
         viaId = selected.value.via ?? selected.id
         if (platform) backendId = selected.value.backend ?? viaId
+        // The result is stored under the profile that really produced it (a failover answers from another profile than the one expected).
+        const produced = selected.value.loginProfile
+        if (platform && produced && produced !== expectedProfile) {
+          cacheKey = createPlatformCacheKey({ platform: platform.id, query: query || platform.url || platform.id, loginProfile: produced, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {} })
+          memoryKey = cacheKey + ':count=' + count
+        }
         enginesTried.push(...ids.slice(0, Math.max(ids.indexOf(selected.id) + 1, 1)))
         // P1-1: explain the fallback (e.g. ddg returned results but none had snippets). A single platform has nothing to fall back to.
         const lowQualityAttempts = platform ? [] : selected.attempts.filter(a => a.outcome === 'low-quality')

@@ -35,7 +35,7 @@ import type { Block, BlockGrade, Candidate, CoverageStats, EvidenceItem, Evidenc
 // ── dependencies ────────────────────────────────────────────────────────────
 
 /** Per-call provider options of the caller (not of the query): the platform's feed URL and browser auth profile / rule pack. */
-export interface CallOptions { url?: string; browser?: { authProfile?: string; rulePack?: string } }
+export interface CallOptions { url?: string; browser?: { authProfile?: string; rulePack?: string }; login?: { scope?: string[] } }
 
 export interface ProviderCall {
   id: string
@@ -105,6 +105,8 @@ export interface PipelineOptions {
   perProviderCount?: number
   /** Options added to every call of a provider, by provider id (the platform's `url`, `authProfile`, `rulePack`). */
   providerOptions?: Readonly<Record<string, CallOptions>>
+  /** Options added to the calls of every provider (the call's `loginScope`); `providerOptions` of the provider win. */
+  commonOptions?: CallOptions
   /** Kept candidates whose pages are read (default `task.budget.fetchTopK`, else 4). */
   fetchTopK?: number
   fetchConcurrency?: number
@@ -245,7 +247,7 @@ export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: P
     for (const query of [compiled.query, ...compiled.fallbacks ?? []]) {
       let outcome: ProviderOutcome
       try {
-        const callOptions = { ...compiled.options, ...options.providerOptions?.[id] }
+        const callOptions = { ...compiled.options, ...options.commonOptions, ...options.providerOptions?.[id] }
         outcome = await search({ id, query, count: options.perProviderCount ?? 10, ...Object.keys(callOptions).length ? { options: callOptions } : {}, signal: stage })
       } catch (error) {
         if (options.signal?.aborted) throw error
