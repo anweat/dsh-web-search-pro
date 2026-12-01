@@ -24,6 +24,8 @@ export interface PlatformCacheInput {
     count: number;
     authProfile?: string;
     rulePack?: string;
+    /** The Chrome profile OpenCLI drives, for platforms an OpenCLI backend can answer (another profile may be logged in differently). Absent when unset, so existing keys are unchanged. */
+    opencliProfile?: string;
 }
 export declare function createSearchCacheKey(input: SearchCacheInput): string;
 /** True when a persisted cache key was minted with the current search version. */

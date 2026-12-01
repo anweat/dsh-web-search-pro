@@ -37,6 +37,8 @@
    **只装一份。** 1.8 的 CLI 要求后台 daemon 的版本与自己完全相同，否则会把它停掉；2.x 只替换比自己旧的 daemon。所以桌面版 DSH（dsh-browser 的 opencli）和终端里的 opencli 必须是同一份，装两份会互相停对方的 daemon；`sources.deps` 在两边版本不同时会点出来。
    **从 1.8 升到 2.x：** 先升级本插件，再 `npm i -g @jackwener/opencli@2`；浏览器扩展 1.0.27 不用换（2.0.3 随包的就是 1.0.27）；不要让两个版本同时装在机器上。
 
+   **多个 Chrome profile：** 每个装了 Browser Bridge 扩展的 Chrome profile 是 OpenCLI 的一个独立 profile，登录态各不相同。连了多个时 OpenCLI 要求选一个：在设置 `opencliProfile` 里填别名或 id（`opencli profile list`），或运行 `opencli profile use <名字>`。没有选、或选的那个没有连接时，失败会明确说明这一点（不是未登录）；`list`、`--version` 这类不碰浏览器的调用不带 `--profile`。
+
 3. 就这样。插件优先用 PATH 上的独立 `opencli`；PATH 里没有时（桌面版宿主的 PATH 常常很短）再找常见的全局安装位置，见 [CLI 适配](./cli-adapters.md#找不到-opencli-时)。它直接使用那个 Chrome 的登录态；登录态过期时提示“在你的 Chrome 里登录 <站点> 后重试”。
 
 要点：

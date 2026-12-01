@@ -48,11 +48,16 @@ export declare function parseCliItems(spec: Pick<CliAdapterSpec, 'bins'>, output
 export declare function failureEnvelope(stdout: string): boolean;
 /** The failure payload (`ok: false`, `error: { code, message }`) a tool prints on stderr or stdout: JSON, or a YAML document after any notices. */
 export declare function parseFailurePayload(text: string): unknown;
+/** Caller-side refinement of an `unavailable` failure by the tool's message: the text and hint to report instead of the generic ones. */
+export type RefineUnavailable = (message: string | undefined) => {
+    message: string;
+    hint: string;
+} | undefined;
 /**
  * A failed command run (non-zero exit) as the structured error its own code and message call for, or undefined when the
  * spec lists no codes or the output carries nothing readable (the generic handling then applies).
  */
-export declare function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pick<CliResult, 'code' | 'stdout' | 'stderr'>, spec: Pick<CliAdapterSpec, 'bins' | 'login' | 'env'>, redact?: (text: string) => string): CliAdapterError | EngineError | undefined;
+export declare function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pick<CliResult, 'code' | 'stdout' | 'stderr'>, spec: Pick<CliAdapterSpec, 'bins' | 'login' | 'env'>, redact?: (text: string) => string, refineUnavailable?: RefineUnavailable): CliAdapterError | EngineError | undefined;
 /** The tool's own error text from a parsed json / yaml payload (`errorPaths`), when it carries one. */
 export declare function payloadError(output: CliOutputSpec, stdout: string): string | undefined;
 /**
@@ -110,6 +115,10 @@ export interface CliRunOptions {
     skipCredentialGate?: boolean;
     /** Test seam: the clock `{ time }` fields read relative texts (`3小时前`) against. */
     now?: number;
+    /** Arguments put in front of the argv the spec builds: the root options of the tool (opencli `--profile X`). Never part of a spec, so a user-defined adapter cannot set them. */
+    rootArgs?: readonly string[];
+    /** Refines an `unavailable` failure by the tool's own message (see {@link RefineUnavailable}). */
+    refineUnavailable?: RefineUnavailable;
     /** Sees what the command printed (secrets redacted) before it is interpreted: the settings card's trial shows the tool's own words. */
     observe?: (result: {
         code: number;

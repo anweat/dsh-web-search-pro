@@ -25,7 +25,7 @@ export type TopField =
   | 'fetchDefaultChars' | 'exaContentsPerUrlChars' | 'exaContentsTotalChars'
   | 'exaApiKeyEnv' | 'jinaApiKeyEnv' | 'githubTokenEnv' | 'twitterAuthTokenEnv' | 'twitterCt0Env'
   | 'bochaApiKeyEnv' | 'bochaBaseUrl' | 'bochaSummary' | 'deepseekFetch' | 'searxngUrl' | 'openalexMailto'
-  | 'enableCliBackends' | 'opencliEnabled' | 'agentReachEnabled'
+  | 'enableCliBackends' | 'opencliEnabled' | 'opencliProfile' | 'agentReachEnabled'
   | 'providerId' | 'registerProvider' | 'toolSurface' | 'playwright'
   | 'ttlSeconds' | 'memoryCacheEntries' | 'rrfConstant'
   | 'freshnessBoost' | 'freshnessDays' | 'authorityBoost' | 'authorityDomains'
@@ -251,6 +251,8 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
   textField('openalexMailto', { email: true }),
   booleanField('enableCliBackends'),
   booleanField('opencliEnabled'),
+  // Same rule as `opencliProfileProblem` (src/cli/opencli-profile.ts): 1-64 characters, no whitespace, not starting with "-".
+  textField('opencliProfile', { pattern: /^[^\s-]\S{0,63}$/ }),
   booleanField('agentReachEnabled'),
   textField('providerId', { required: true }),
   booleanField('registerProvider'),

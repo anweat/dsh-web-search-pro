@@ -20,6 +20,7 @@ import { cliSpecEngine, disabledBySettings, probeError, specReadiness, type Spec
 import { discoverOpencliSite, OPENCLI_PROBE, opencliSiteVerification, planOpencliSearch } from './opencli.ts'
 import { cachedProbe, probeCli } from './probe.ts'
 import { CliAdapterError, runCliSearchDetailed } from './runner.ts'
+import { classifyOpencliConnect, opencliProfileArgs, opencliProfileProblem } from './opencli-profile.ts'
 import { resolveCliAdapters, USER_DEFINED, type CliAdapterSpec } from './spec.ts'
 
 export type BackendKind = 'cli' | 'opencli' | 'browser-opencli' | 'browser-search' | 'rest' | 'custom-cli'
@@ -100,7 +101,11 @@ function opencliLeg(platform: string, ctx: ChainContext): ChainLeg {
       const plan = await planOpencliSearch(platform, site, probe.version)
       if (!plan.spec) throw new CliAdapterError(plan.problem ?? 'opencli site ' + site + ' cannot be used by this adapter', 'CLI_CONTRACT_MISMATCH', plan.hint)
       const spec = plan.spec
-      const { sources, skipped } = await runCliSearchDetailed(spec, { query, count, signal }, { platform, bin: probe.path ?? 'opencli', ...probe.pathPrefix ? { pathPrefix: probe.pathPrefix } : {} })
+      const profileProblem = opencliProfileProblem(ctx.config.opencliProfile)
+      if (profileProblem) throw new CliAdapterError('opencli: ' + profileProblem, 'CLI_FAILED', '在 wsp 设置 `opencliProfile` 里填 profile 的别名或 id（`opencli profile list` 可以查看），或留空使用 opencli 自己的默认')
+      // `--profile` is a root option of opencli, placed before the subcommand; only this search touches the browser (`list`, `--version` and `--help` are local).
+      const rootArgs = opencliProfileArgs(ctx.config.opencliProfile)
+      const { sources, skipped } = await runCliSearchDetailed(spec, { query, count, signal }, { platform, bin: probe.path ?? 'opencli', rootArgs, refineUnavailable: message => classifyOpencliConnect(message), ...probe.pathPrefix ? { pathPrefix: probe.pathPrefix } : {} })
       return { sources, via: 'opencli', backend: 'opencli', ...skipped ? { notes: [skipped + ' result' + (skipped === 1 ? '' : 's') + ' without a link skipped'] } : {} }
     },
   }

@@ -280,6 +280,9 @@ export declare const zh: {
     readonly opencliEnabled: "启用 OpenCLI";
     readonly opencliEnabledHint: "经 Chrome Browser Bridge 用站点适配器。";
     readonly opencliEnabledHelp: "允许通过已连接的 Chrome Browser Bridge 使用站点适配器。";
+    readonly opencliProfile: "OpenCLI 的 Chrome profile";
+    readonly opencliProfileHint: "别名或 id；连了多个 profile 时必填。";
+    readonly opencliProfileHelp: "OpenCLI 用哪个 Chrome profile：填别名或 id（opencli profile list 可查看），以 --profile 传入。Chrome 里有多个 profile 连着 OpenCLI 时必须选一个；留空 = 用 OpenCLI 自己的默认。1–64 个字符，不含空白，不以 - 开头。";
     readonly agentReachEnabled: "启用 Agent Reach";
     readonly agentReachEnabledHint: "兼容 Agent Reach 的外部后端。";
     readonly agentReachEnabledHelp: "允许兼容 Agent Reach 的外部搜索后端。";
@@ -833,6 +836,9 @@ export declare const en: {
     readonly opencliEnabled: "Enable OpenCLI";
     readonly opencliEnabledHint: "Site adapters through the Chrome Browser Bridge.";
     readonly opencliEnabledHelp: "Allows site adapters through the connected Chrome Browser Bridge.";
+    readonly opencliProfile: "OpenCLI Chrome profile";
+    readonly opencliProfileHint: "Alias or id; required when several profiles are connected.";
+    readonly opencliProfileHelp: "Which Chrome profile OpenCLI drives: its alias or id (see opencli profile list), passed as --profile. One must be chosen when several Chrome profiles are connected; empty = OpenCLI's own default. 1-64 characters, no whitespace, not starting with -.";
     readonly agentReachEnabled: "Enable Agent Reach";
     readonly agentReachEnabledHint: "Agent Reach compatible backends.";
     readonly agentReachEnabledHelp: "Allows external search backends compatible with Agent Reach.";

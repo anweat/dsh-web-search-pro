@@ -269,11 +269,14 @@ export function parseFailurePayload(text: string): unknown {
   try { const parsed: unknown = jsYaml.load(block); return isObject(parsed) ? parsed : undefined } catch { return undefined }
 }
 
+/** Caller-side refinement of an `unavailable` failure by the tool's message: the text and hint to report instead of the generic ones. */
+export type RefineUnavailable = (message: string | undefined) => { message: string; hint: string } | undefined
+
 /**
  * A failed command run (non-zero exit) as the structured error its own code and message call for, or undefined when the
  * spec lists no codes or the output carries nothing readable (the generic handling then applies).
  */
-export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pick<CliResult, 'code' | 'stdout' | 'stderr'>, spec: Pick<CliAdapterSpec, 'bins' | 'login' | 'env'>, redact: (text: string) => string = text => text): CliAdapterError | EngineError | undefined {
+export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pick<CliResult, 'code' | 'stdout' | 'stderr'>, spec: Pick<CliAdapterSpec, 'bins' | 'login' | 'env'>, redact: (text: string) => string = text => text, refineUnavailable?: RefineUnavailable): CliAdapterError | EngineError | undefined {
   if (!codes) return undefined
   const label = labelOf(spec)
   const payload = parseFailurePayload(result.stderr) ?? parseFailurePayload(result.stdout)
@@ -289,6 +292,11 @@ export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pic
   // The site's risk control: said as such, and NOT as an expired login (the login is fine; the request was refused).
   if (has(codes.riskControl)) return new CliAdapterError(label + ': the site blocked the request (' + (code ? code + ': ' : '') + (shown ?? 'no message') + '); this is risk control, not an expired login', 'CLI_FAILED', RISK_HINT, false)
   if (has(codes.blocked) || (message !== undefined && includesAny(message, codes.blockedPatterns))) return blockedPageError(label, (code ? code + ': ' : '') + (shown ?? 'no message'))
+  if (has(codes.unavailable)) {
+    // A caller that knows the tool better (opencli: which Chrome profile) may say more than "could not reach its browser".
+    const refined = refineUnavailable?.(message)
+    if (refined) return new CliAdapterError(refined.message, 'CLI_FAILED', refined.hint, false)
+  }
   if (has(codes.unavailable)) return new CliAdapterError(label + ' could not reach its browser: ' + (shown ?? code), 'CLI_FAILED', 'check that the browser the tool drives is running and its bridge / extension is connected (opencli: OpenCLI Browser Bridge in your own Chrome; `opencli doctor` checks it)', false)
   if (has(codes.busy)) return new CliAdapterError(label + ' is busy: another ' + label + ' process holds the browser session of this site' + (shown ? ' (' + shown + ')' : '') + '; this is not a login problem', 'CLI_FAILED', 'wait until the other ' + label + ' command has finished, then search again (a retry in a few seconds is enough)', true)
   if (has(codes.timeout)) return new EngineError(label + ' timed out' + (shown ? ': ' + shown : ''), 'ENGINE_TIMEOUT', true)
@@ -436,6 +444,10 @@ export interface CliRunOptions {
   skipCredentialGate?: boolean
   /** Test seam: the clock `{ time }` fields read relative texts (`3小时前`) against. */
   now?: number
+  /** Arguments put in front of the argv the spec builds: the root options of the tool (opencli `--profile X`). Never part of a spec, so a user-defined adapter cannot set them. */
+  rootArgs?: readonly string[]
+  /** Refines an `unavailable` failure by the tool's own message (see {@link RefineUnavailable}). */
+  refineUnavailable?: RefineUnavailable
   /** Sees what the command printed (secrets redacted) before it is interpreted: the settings card's trial shows the tool's own words. */
   observe?: (result: { code: number; stdout: string; stderr: string }) => void
 }
@@ -476,7 +488,7 @@ export async function runCliSearchDetailed(spec: CliAdapterSpec, input: CliRunIn
     }
   }
 
-  const argv = buildArgv(search, input)
+  const argv = [...options.rootArgs ?? [], ...buildArgv(search, input)]
   const run = options.run ?? runCli
   const result: CliResult = await run(options.bin ?? spec.bins[0]!, argv, {
     timeoutMs: spec.timeoutMs,
@@ -500,7 +512,7 @@ export async function runCliSearchDetailed(spec: CliAdapterSpec, input: CliRunIn
   // OpenCLI 2.x prints a failure as one JSON line on STDOUT (1.8.x: YAML on stderr). An `{ ok: false, error }` envelope is a failure even with exit code 0.
   if (result.code !== 0 || failureEnvelope(result.stdout)) {
     // The tool's own error code, when the spec knows its failure format.
-    const mapped = mapToolFailure(search.errorCodes, result, spec, redact)
+    const mapped = mapToolFailure(search.errorCodes, result, spec, redact, options.refineUnavailable)
     if (mapped) throw mapped
     if (includesAny(combined, search.notLoggedInPatterns)) throw notLoggedIn()
     if (includesAny(combined, search.emptyWhen)) throw new EngineError(label + ' returned no results', 'ENGINE_EMPTY', false)

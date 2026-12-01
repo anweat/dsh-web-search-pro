@@ -217,6 +217,8 @@ export interface Config {
   enableCliBackends: boolean
   /** Allow opencli browser-session backends. */
   opencliEnabled: boolean
+  /** Chrome profile OpenCLI drives: its alias or context id (`opencli profile list`), passed as `--profile`. Empty = OpenCLI's own default. */
+  opencliProfile?: string
   /** Allow agent-reach backends. */
   agentReachEnabled: boolean
   /** twitter-cli `auth_token` cookie (falls back to the credentials ref / $TWITTER_AUTH_TOKEN). Handed to the twitter command only through its environment. */
@@ -377,6 +379,7 @@ export const Config = z.object({
   // ── Platforms and runtime: CLI backends, logins, browser, ctx.web route, deadlines ──
   enableCliBackends: z.boolean().default(true).volatile(),
   opencliEnabled: z.boolean().default(true).volatile(),
+  opencliProfile: z.string().volatile(),
   agentReachEnabled: z.boolean().default(true).volatile(),
   twitterAuthToken: z.string().role('secret').volatile(),
   twitterAuthTokenEnv: z.string().default('TWITTER_AUTH_TOKEN').volatile(),
@@ -518,6 +521,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     twitterCt0Env: vOr(config.twitterCt0Env, 'TWITTER_CT0') as string,
     enableCliBackends: vOr(config.enableCliBackends, true) as boolean,
     opencliEnabled: vOr(config.opencliEnabled, true) as boolean,
+    opencliProfile: config.opencliProfile !== undefined ? v(config.opencliProfile) : undefined,
     agentReachEnabled: vOr(config.agentReachEnabled, true) as boolean,
     providerId: vOr(config.providerId, 'web-search-pro') as string,
     registerProvider: vOr(config.registerProvider, false) as boolean,
