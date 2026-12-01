@@ -6,7 +6,7 @@
  */
 import type { WebSearchSource } from '@deepseek-ai/dsh-web';
 import { runCli, type CliResult } from '../util.ts';
-import { EngineError } from '../engine-error.ts';
+import { EngineError, type LoginOutcomeTag } from '../engine-error.ts';
 import { type CliAdapterSpec, type CliErrorCode, type CliErrorCodesSpec, type CliOutputSpec, type CliSearchSpec, type FieldSource } from './spec.ts';
 /** A structured failure of a CLI adapter: `code` is one of {@link CliErrorCode}; `hint` says what the user can do. */
 export declare class CliAdapterError extends EngineError {
@@ -52,6 +52,7 @@ export declare function parseFailurePayload(text: string): unknown;
 export type RefineUnavailable = (message: string | undefined) => {
     message: string;
     hint: string;
+    loginOutcome?: LoginOutcomeTag;
 } | undefined;
 /**
  * A failed command run (non-zero exit) as the structured error its own code and message call for, or undefined when the

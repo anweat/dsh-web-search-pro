@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { WebSearchSource } from '@deepseek-ai/dsh-web'
 import { capText, htmlDecode, jsYaml, runCli, stripTags, type CliResult } from '../util.ts'
-import { EngineError } from '../engine-error.ts'
+import { EngineError, type LoginOutcomeTag } from '../engine-error.ts'
 import { normalizeTimeText } from './time-text.ts'
 import { withPathPrefix } from './opencli-locate.ts'
 import {
@@ -245,9 +245,15 @@ const BLOCKED_TEXT = 'the site returned a web page instead of data, or blocked t
 const RISK_HINT = 'do not retry at once: wait a while, or search again from another network exit; logging in again does not help. The next backend of the chain (platformBackends) may still answer'
 const BLOCKED_HINT = 'open the site in your own Chrome and check that it loads and you are logged in, without a verification page; a proxied or shared IP address is often blocked: try another network exit or retry later, or use the next backend of the chain (platformBackends)'
 
+/** Marks the login outcome an error stands for (read by `login-profile.ts`); the error itself is unchanged. */
+function tagged<T extends EngineError>(error: T, outcome: LoginOutcomeTag | undefined): T {
+  if (outcome) error.loginOutcome = outcome
+  return error
+}
+
 /** The failure for a web page or a block where data was expected: said as such, with what the user can check. */
-function blockedPageError(label: string, detail: string): CliAdapterError {
-  return new CliAdapterError(label + ': ' + BLOCKED_TEXT + '; ' + detail, 'CLI_FAILED', BLOCKED_HINT, true)
+function blockedPageError(label: string, detail: string, outcome: LoginOutcomeTag = 'blocked'): CliAdapterError {
+  return tagged(new CliAdapterError(label + ': ' + BLOCKED_TEXT + '; ' + detail, 'CLI_FAILED', BLOCKED_HINT, true), outcome)
 }
 
 /** Whether stdout is a failure envelope (`{ "ok": false, "error": {...} }`), whatever the exit code says. */
@@ -270,7 +276,7 @@ export function parseFailurePayload(text: string): unknown {
 }
 
 /** Caller-side refinement of an `unavailable` failure by the tool's message: the text and hint to report instead of the generic ones. */
-export type RefineUnavailable = (message: string | undefined) => { message: string; hint: string } | undefined
+export type RefineUnavailable = (message: string | undefined) => { message: string; hint: string; loginOutcome?: LoginOutcomeTag } | undefined
 
 /**
  * A failed command run (non-zero exit) as the structured error its own code and message call for, or undefined when the
@@ -290,12 +296,12 @@ export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pic
   if (has(codes.emptyUnconfirmed)) return new EngineError(label + ' returned nothing and cannot say why' + (shown ? ' (' + code + ': ' + shown + ')' : ' (' + code + ')') + ': there may be no results, the login may be missing or expired, or the page may have changed' + (spec.login?.hint ? '; ' + spec.login.hint : ''), 'ENGINE_EMPTY', false, undefined, 'empty_unconfirmed')
   if (has(codes.empty)) return new EngineError(label + ' returned no results', 'ENGINE_EMPTY', false)
   // The site's risk control: said as such, and NOT as an expired login (the login is fine; the request was refused).
-  if (has(codes.riskControl)) return new CliAdapterError(label + ': the site blocked the request (' + (code ? code + ': ' : '') + (shown ?? 'no message') + '); this is risk control, not an expired login', 'CLI_FAILED', RISK_HINT, false)
-  if (has(codes.blocked) || (message !== undefined && includesAny(message, codes.blockedPatterns))) return blockedPageError(label, (code ? code + ': ' : '') + (shown ?? 'no message'))
+  if (has(codes.riskControl)) return tagged(new CliAdapterError(label + ': the site blocked the request (' + (code ? code + ': ' : '') + (shown ?? 'no message') + '); this is risk control, not an expired login', 'CLI_FAILED', RISK_HINT, false), 'blocked')
+  if (has(codes.blocked) || (message !== undefined && includesAny(message, codes.blockedPatterns))) return blockedPageError(label, (code ? code + ': ' : '') + (shown ?? 'no message'), code === 'RATE_LIMITED' ? 'rate_limited' : 'blocked')
   if (has(codes.unavailable)) {
     // A caller that knows the tool better (opencli: which Chrome profile) may say more than "could not reach its browser".
     const refined = refineUnavailable?.(message)
-    if (refined) return new CliAdapterError(refined.message, 'CLI_FAILED', refined.hint, false)
+    if (refined) return tagged(new CliAdapterError(refined.message, 'CLI_FAILED', refined.hint, false), refined.loginOutcome)
   }
   if (has(codes.unavailable)) return new CliAdapterError(label + ' could not reach its browser: ' + (shown ?? code), 'CLI_FAILED', 'check that the browser the tool drives is running and its bridge / extension is connected (opencli: OpenCLI Browser Bridge in your own Chrome; `opencli doctor` checks it)', false)
   if (has(codes.busy)) return new CliAdapterError(label + ' is busy: another ' + label + ' process holds the browser session of this site' + (shown ? ' (' + shown + ')' : '') + '; this is not a login problem', 'CLI_FAILED', 'wait until the other ' + label + ' command has finished, then search again (a retry in a few seconds is enough)', true)
@@ -533,7 +539,7 @@ export async function runCliSearchDetailed(spec: CliAdapterSpec, input: CliRunIn
     ;({ sources, skipped } = mapCliItemsDetailed(search.output, items, Math.min(Math.max(Math.trunc(input.count) || 1, 1), search.maxCount ?? input.count), options.now))
   } catch (error) {
     if (error instanceof CliAdapterError && error.code === 'CLI_FAILED' && includesAny(combined, search.notLoggedInPatterns)) throw notLoggedIn()
-    if (error instanceof CliAdapterError) throw new CliAdapterError(redact(error.message), error.code as CliErrorCode, error.hint, error.retryable)
+    if (error instanceof CliAdapterError) throw tagged(new CliAdapterError(redact(error.message), error.code as CliErrorCode, error.hint, error.retryable), error.loginOutcome)
     throw error
   }
   if (!sources.length) {

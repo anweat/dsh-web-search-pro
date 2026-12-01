@@ -34,5 +34,52 @@ export interface SearchPageMethod {
         timeoutMs?: number;
     }): Promise<SearchPageResult>;
 }
-export type BrowserService = Pick<DshBrowserService, 'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'> & SearchPageMethod;
+export type LoginAction = 'search';
+export type LoginState = 'ready' | 'needs_login' | 'unverified' | 'blocked' | 'unknown';
+export type LoginOutcome = 'ok' | 'needs_login' | 'empty_unconfirmed' | 'blocked' | 'rate_limited' | 'profile_disconnected' | 'error';
+export interface LoginStatusRow {
+    platform: string;
+    action: LoginAction;
+    state: LoginState;
+    evidence: 'observed' | 'checked';
+    at: string;
+    lastOkAt?: string;
+    code?: string;
+}
+export interface LoginProfileView {
+    id: string;
+    label: string;
+    opencliProfile?: string;
+    platforms: string[];
+    default: boolean;
+    connected: 'yes' | 'no' | 'unknown';
+    contextId?: string;
+    status: LoginStatusRow[];
+}
+export interface LoginProfilesView {
+    defaultProfile?: string;
+    profiles: LoginProfileView[];
+}
+/**
+ * The login profiles of dsh-browser (which Chrome profile logs in to which platform) are OPTIONAL too, written structurally for the same
+ * reason as `searchPage`. A service without them (older, or no profiles configured) leaves every search exactly as it was.
+ */
+export interface LoginProfileMethods {
+    loginProfiles?(): Promise<LoginProfilesView>;
+    loginProfileFor?(input: {
+        platform: string;
+    }): {
+        id: string;
+        label: string;
+        opencliProfile?: string;
+    } | undefined;
+    reportLoginOutcome?(input: {
+        profile: string;
+        platform: string;
+        action: LoginAction;
+        outcome: LoginOutcome;
+        code?: string;
+    }): void;
+}
+export type BrowserService = Pick<DshBrowserService, 'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'> & SearchPageMethod & LoginProfileMethods;
 export {};

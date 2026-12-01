@@ -78,4 +78,5 @@ keyedSources:
 
 - `engines[].state`: `ready`, `cooldown` (a recent failure or a service-supplied wait), `missing`/`unavailable` (see `reason`).
 - `providers[].readiness`: `installation`, `credential`, `health` (`unknown` until a real call succeeded in this process; nothing is claimed verified before that), `cooldownUntil`.
+- `profiles` (only when dsh-browser has login profiles): one row per Chrome profile with `connected` and the last `status` of each platform it serves (`ready`, `needs_login`, `unverified`, `blocked`, `unknown`). The text shows one line per profile instead of a line per login platform; pass `detail: true` for the per-platform lines too. wsp searches through opencli in the profile dsh-browser assigns to the platform (the `opencliProfile` setting overrides it) and reports what each search found back to dsh-browser; a "not logged in" hint names the Chrome profile to log in to.
 - `unverified` / `[not verified live]`: the adapter follows the vendor docs but has never been called live; treat its results as experimental.

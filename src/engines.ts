@@ -12,11 +12,14 @@ import { browserGap, requireBrowser, type BrowserMethod } from './browser-access
 import { PLATFORM_SEARCH_SPECS, parseCookieString, type PlatformSearchSpec } from './platform-search.ts'
 import type { CustomPlatformSpec } from './config.ts'
 import { ExaClient, type ExaSearchRequest } from './exa-client.ts'
-import { EngineError } from './engine-error.ts'
+import { describeFailure, EngineError } from './engine-error.ts'
 import { sourcesOfSearchPage } from './search-page.ts'
 import { cliSpecEngine, specEnv } from './cli/engine.ts'
 import { builtinSpecById } from './cli/builtin-specs.ts'
-import { buildArgv, missingEnv, parseCliOutput } from './cli/runner.ts'
+import { buildArgv, failureEnvelope, mapToolFailure, missingEnv, parseCliOutput } from './cli/runner.ts'
+import { OPENCLI_ERROR_CODES, NOT_LOGGED_IN as OPENCLI_NOT_LOGGED_IN } from './cli/opencli.ts'
+import type { ResolvedLogin } from './login-profile.ts'
+import { browserHasProfiles, LOGIN_PROFILES_HINT, loginOutcomeOf, profileDisconnectedProblem, profileLoginHint, reportLogin, resolveLoginProfile } from './login-profile.ts'
 import { classifyOpencliConnect, opencliProfileArgs, opencliProfileProblem } from './cli/opencli-profile.ts'
 import { SAVE_LOGIN_COMMAND } from './login-script.ts'
 
@@ -566,6 +569,59 @@ export const OPENCLI_PLATFORMS: Record<string, string> = {
   facebook: 'facebook',
 }
 
+function profileFailure(message: string): EngineError {
+  const error = new EngineError(message, 'ENGINE_UNAVAILABLE', false)
+  error.loginOutcome = 'profile_disconnected'
+  return error
+}
+
+/** The failure of one opencli search through the browser service, as the error the chain reports (the login outcome rides on it). */
+async function opencliFailure(browser: BrowserService, platform: string, login: ResolvedLogin, res: { code: number; stdout: string; stderr: string }): Promise<EngineError> {
+  const msg = res.stderr.trim() || res.stdout.trim() || 'exit ' + res.code
+  // Several Chrome profiles connected with none chosen, or the chosen one not connected: say that, not "browser session connected?".
+  const profile = classifyOpencliConnect(msg)
+  if (profile) {
+    const own = profile.kind === 'profile_disconnected' && login.source === 'browser' && login.profile ? profileDisconnectedProblem(login, platform) : profile
+    const hint = own.hint.includes('loginProfiles') || !(await browserHasProfiles(browser, login)) ? own.hint : own.hint + LOGIN_PROFILES_HINT
+    return profileFailure('opencli ' + platform + ' search failed: ' + own.message.replace(/^opencli: /, '') + '（' + hint + '）')
+  }
+  // The tool's own error code says more than the exit code: a login that is gone, a risk control, a rate limit.
+  const mapped = mapToolFailure(OPENCLI_ERROR_CODES, res, { bins: ['opencli'], env: {} })
+  const lower = (res.stderr + '\n' + res.stdout).toLowerCase()
+  const notLoggedIn = mapped?.code === 'CLI_NOT_LOGGED_IN' || (!mapped && OPENCLI_NOT_LOGGED_IN.some(pattern => lower.includes(pattern)))
+  if (notLoggedIn) {
+    const error = new EngineError('opencli ' + platform + ' search failed: not logged in（' + (login.profile ? profileLoginHint(login.profile, platform) : '在 opencli 驱动的 Chrome 里登录该站点后重试') + '）', 'ENGINE_UNAVAILABLE', false)
+    error.loginOutcome = 'needs_login'
+    return error
+  }
+  // A block or a rate limit the tool named is said as such (the generic text would send the user to check the bridge).
+  const named = mapped?.loginOutcome === 'blocked' || mapped?.loginOutcome === 'rate_limited'
+  const error = new EngineError(named ? 'opencli ' + platform + ' search failed: ' + describeFailure(mapped) : 'opencli ' + platform + ' search failed (browser session connected?): ' + msg.slice(0, 200), 'ENGINE_UNAVAILABLE', false)
+  // Not reported as a login fact unless the tool said so itself.
+  if (mapped?.loginOutcome) error.loginOutcome = mapped.loginOutcome
+  else if (mapped?.code === 'ENGINE_EMPTY') error.loginOutcome = mapped.outcome === 'empty_unconfirmed' ? 'empty_unconfirmed' : 'ok'
+  return error
+}
+
+async function runOpencliSearch(browser: BrowserService, platform: string, adapter: string, login: ResolvedLogin, query: string, count: number, signal: AbortSignal | undefined): Promise<WebSearchSource[]> {
+  const res = await browser.opencli([...login.rootArgs, adapter, 'search', query, '-f', 'yaml'], { timeoutMs: 45_000, signal })
+  if (res.code !== 0 || failureEnvelope(res.stdout)) throw await opencliFailure(browser, platform, login, res)
+  let rows: any[] = []
+  try {
+    const parsed = jsYaml.load(res.stdout)
+    rows = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? Object.values(parsed as Record<string, unknown>).find(Array.isArray) as any[] ?? [] : [])
+  } catch {
+    try { rows = JSON.parse(res.stdout) as any[] } catch { /* fallthrough */ }
+  }
+  const sources: WebSearchSource[] = rows.slice(0, count).map((r: any) => ({
+    url: String(r.url ?? r.link ?? r.href ?? ''),
+    ...(r.title ?? r.name ?? r.text) ? { title: String(r.title ?? r.name ?? r.text ?? '') } : {},
+    ...(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user) ? { snippet: capText(String(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user ?? ''), 400) } : {},
+  })).filter(s => /^https?:\/\//i.test(s.url))
+  if (!sources.length) throw new EngineError('opencli ' + platform + ' returned no parseable results', 'ENGINE_EMPTY', false)
+  return sources
+}
+
 export function opencliEngine(platform: string, deps: EngineDeps): Engine {
   const adapter = OPENCLI_PLATFORMS[platform]
   return {
@@ -578,29 +634,22 @@ export function opencliEngine(platform: string, deps: EngineDeps): Engine {
       const browser = requireBrowser(deps.browser, 'opencli', 'opencli ' + platform + ' search')
       const profileProblem = opencliProfileProblem(deps.opencliProfile)
       if (profileProblem) throw new EngineError('opencli ' + platform + ' search not run: ' + profileProblem + '（在 wsp 设置 `opencliProfile` 里改正，或留空）', 'ENGINE_UNAVAILABLE', false)
-      // `--profile` is a root option: it goes before the adapter name.
-      const res = await browser.opencli([...opencliProfileArgs(deps.opencliProfile), adapter, 'search', query, '-f', 'yaml'], { timeoutMs: 45_000, signal })
-      if (res.code !== 0) {
-        const msg = res.stderr.trim() || res.stdout.trim() || 'exit ' + res.code
-        // Several Chrome profiles connected with none chosen, or the chosen one not connected: say that, not "browser session connected?".
-        const profile = classifyOpencliConnect(msg)
-        if (profile) throw new EngineError('opencli ' + platform + ' search failed: ' + profile.message + '（' + profile.hint + '）', 'ENGINE_UNAVAILABLE', false)
-        throw new EngineError('opencli ' + platform + ' search failed (browser session connected?): ' + msg.slice(0, 200), 'ENGINE_UNAVAILABLE', false)
+      // `--profile` is a root option: it goes before the adapter name. The setting wins; else the browser's login profile of this platform; else opencli's default.
+      const login = await resolveLoginProfile({ setting: deps.opencliProfile, browser, platform })
+      // The browser already knows this profile is not connected: fail at once instead of waiting for the extension (nothing to report).
+      if (login.connected === 'no') {
+        const problem = profileDisconnectedProblem(login, platform)
+        throw profileFailure('opencli ' + platform + ' search failed: ' + problem.message.replace(/^opencli: /, '') + '（' + problem.hint + '）')
       }
-      let rows: any[] = []
       try {
-        const parsed = jsYaml.load(res.stdout)
-        rows = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? Object.values(parsed as Record<string, unknown>).find(Array.isArray) as any[] ?? [] : [])
-      } catch {
-        try { rows = JSON.parse(res.stdout) as any[] } catch { /* fallthrough */ }
+        const sources = await runOpencliSearch(browser, platform, adapter, login, query, count, signal)
+        reportLogin(browser, login, platform, { outcome: 'ok' })
+        return { sources }
+      } catch (error) {
+        // One report per search, here: a cancelled search says nothing about the login and is not reported.
+        reportLogin(browser, login, platform, loginOutcomeOf(error, signal))
+        throw error
       }
-      const sources: WebSearchSource[] = rows.slice(0, count).map((r: any) => ({
-        url: String(r.url ?? r.link ?? r.href ?? ''),
-        ...(r.title ?? r.name ?? r.text) ? { title: String(r.title ?? r.name ?? r.text ?? '') } : {},
-        ...(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user) ? { snippet: capText(String(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user ?? ''), 400) } : {},
-      })).filter(s => /^https?:\/\//i.test(s.url))
-      if (!sources.length) throw new EngineError('opencli ' + platform + ' returned no parseable results', 'ENGINE_EMPTY', false)
-      return { sources }
     },
   }
 }

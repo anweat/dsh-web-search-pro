@@ -272,7 +272,7 @@ export const OPENCLI_ERROR_CODES: CliErrorCodesSpec = {
   usagePrefixes: ['commander.'],
 }
 
-const NOT_LOGGED_IN = ['not logged in', 'login required', 'please log in', 'please login', 'sign in', 'auth_required', 'requires login', '未登录', '请先登录']
+export const NOT_LOGGED_IN = ['not logged in', 'login required', 'please log in', 'please login', 'sign in', 'auth_required', 'requires login', '未登录', '请先登录']
 
 /** The spec that runs `opencli <site> search` for one platform, or undefined when the generated spec is invalid (a site named like a write command). */
 export function opencliSearchSpec(platform: string, entry: OpencliSite, options: { silent?: boolean } = {}): CliAdapterSpec | undefined {

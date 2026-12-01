@@ -42,7 +42,10 @@ export function chainEngine(id: string, label: string, chain: readonly Engine[])
           errors.push(error)
           // A leg that could say what its page was (captcha, login wall, ...) is named with that outcome, so a skip is never just "failed".
           const outcome = fieldOf(error, 'outcome')
-          notes.push(engine.id + (typeof outcome === 'string' ? ' [' + outcome + ']' : '') + ': ' + describeFailure(error))
+          // A message that already starts with the leg's own label (`opencli: ...`) is not prefixed a second time.
+          const prefix = engine.id + ': '
+          const text = describeFailure(error)
+          notes.push(engine.id + (typeof outcome === 'string' ? ' [' + outcome + ']' : '') + ': ' + (text.startsWith(prefix) ? text.slice(prefix.length) : text))
         }
       }
       if (!errors.length) throw new EngineError(label + ' unavailable' + (notes.length ? ': ' + notes.join('; ') : ''), 'ENGINE_UNAVAILABLE', false)
