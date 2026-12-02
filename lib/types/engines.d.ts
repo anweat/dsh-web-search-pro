@@ -10,7 +10,7 @@ import type { BrowserService } from './browser-service.ts';
 import { type BrowserMethod } from './browser-access.ts';
 import type { CustomPlatformSpec } from './config.ts';
 import { type ExaSearchRequest } from './exa-client.ts';
-import { EngineError } from './engine-error.ts';
+import { EngineError, type LoginSuggestion } from './engine-error.ts';
 /**
  * A source row as an engine returns it: the host's `WebSearchSource` plus the provider's own quality signals, when it has any
  * (DeepSeek Search: `rerank_score` 0..3 and `authority` 0..4). They travel with the row as source metadata and are one small
@@ -40,6 +40,8 @@ export interface SearchOutcome {
     notes?: string[];
     /** The browser login profile that produced the result (an opencli platform search that ran under a login plan); it keys the cache. */
     loginProfile?: string;
+    /** Login problems met on the way on the platforms of this search (a profile skipped or failed over); shown before the results. */
+    loginSuggestions?: LoginSuggestion[];
 }
 export interface Engine {
     id: string;

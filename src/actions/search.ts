@@ -13,7 +13,8 @@ import { PROFILES, type Profile } from '../pipeline/types.ts'
 import type { EvidenceOutput } from '../pipeline/service.ts'
 import { ActionArgError, type ActionDef, type OutputNode } from './types.ts'
 import { formatSources } from './format.ts'
-import { LOGIN_SCOPE_MAX, loginScopeOf, loginScopeProblem } from '../login-profile.ts'
+import { LOGIN_SCOPE_MAX, loginScopeOf, loginScopeProblem, withSuggestionsFirst } from '../login-profile.ts'
+import type { LoginSuggestion } from '../engine-error.ts'
 
 const EVIDENCE_ITEM_SCHEMA: OutputNode = {
   type: 'object', additionalProperties: false,
@@ -22,6 +23,15 @@ const EVIDENCE_ITEM_SCHEMA: OutputNode = {
     excerpt: { type: 'string', required: true }, heading: { type: 'string' }, publishedAt: { type: 'string' }, lowConfidence: { type: 'boolean' },
     via: { type: 'string' }, confidence: { type: 'number' }, tag: { type: 'string' },
     needIds: { type: 'array', required: true, items: { type: 'string' } }, grade: { type: 'number', required: true }, source: { type: 'string', required: true },
+  },
+}
+
+/** A login problem met on a platform of this search, with where to fix it (see `loginSuggestions` of the output). */
+const LOGIN_SUGGESTION_SCHEMA: OutputNode = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    platform: { type: 'string', required: true }, profile: { type: 'string' }, profileLabel: { type: 'string' }, reason: { type: 'string', required: true },
+    loginUrl: { type: 'string' }, registerUrl: { type: 'string' }, canOpenLogin: { type: 'boolean', required: true },
   },
 }
 
@@ -68,6 +78,27 @@ const EVIDENCE_FIELDS = ['task', 'profile', 'needs', 'constraints', 'budget'] as
 
 type SourceRow = { url: string; title?: string; snippet?: string; publishedAt?: string; rerankScore?: number; authority?: number; lowConfidence?: boolean; via?: string; confidence?: number; tag?: string }
 
+/** The text of a `search.run` result without the login suggestions: platform list, evidence pack or classic list. */
+function renderRun(value: unknown): string {
+  const v = value as { content?: string; platform?: string; sources: SourceRow[]; engine: string; backend?: string; enginesTried?: string[]; fromCache: boolean; fallbackNote?: string }
+  if (v.platform !== undefined) return 'Platform: ' + v.platform + ' (via ' + (v.backend ?? v.engine) + (v.fromCache ? ', cached' : '') + ')\n\n' + formatSources(v.sources) + (v.fallbackNote ? '\n\n' + v.fallbackNote : '')
+  const tried = v.enginesTried ?? []
+  const pack = value as unknown as Partial<EvidenceOutput>
+  if (pack.resultId !== undefined && pack.evidence && pack.needs && pack.coveredNeeds && pack.gaps && pack.verification) {
+    return renderEvidenceOutput({ resultId: pack.resultId, profile: pack.profile ?? 'general', needs: pack.needs, evidence: pack.evidence, coveredNeeds: pack.coveredNeeds, gaps: pack.gaps, ...pack.uncertainNeeds ? { uncertainNeeds: pack.uncertainNeeds } : {}, partial: pack.partial === true, notes: pack.notes ?? [], verification: pack.verification, sources: v.sources, engine: v.engine, enginesTried: tried })
+  }
+  const parts: string[] = []
+  if (v.content) parts.push(v.content)
+  parts.push(formatSources(v.sources))
+  // Surface *why* the router fell back, so the model can adapt its query.
+  parts.push('Engine: ' + v.engine + (v.fromCache ? ' (cached)' : '') + (v.fallbackNote ? ' (' + v.fallbackNote + ')' : '') + (tried.length > 1 ? '; tried: ' + tried.join(', ') : ''))
+  // No blanket "cite the URLs" instruction: it pushes the model to answer from titles without reading. Point at fetching when the results are thin, and give an actionable retry hint when empty.
+  const withSnippet = v.sources.filter(s => s.snippet && s.snippet.trim()).length
+  if (!v.sources.length) parts.push('No usable results for this query. Retry with a different phrasing, a site: filter, or the "api documentation" / "<host> API" form.')
+  else if (withSnippet < v.sources.length) parts.push('These are navigation targets — several lack snippets. Fetch the most relevant 1-2 (read.fetch) before answering.')
+  return parts.join('\n\n')
+}
+
 export const SEARCH_ACTIONS: ActionDef[] = [
   {
     name: 'search.run',
@@ -104,6 +135,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
         ...EVIDENCE_OUTPUT_PROPERTIES,
         content: { type: 'string' },
         platform: { type: 'string' },
+        loginSuggestions: { type: 'array', items: LOGIN_SUGGESTION_SCHEMA },
         sources: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { url: { type: 'string', required: true }, title: { type: 'string' }, snippet: { type: 'string' }, publishedAt: { type: 'string' }, rerankScore: { type: 'number' }, authority: { type: 'number' }, lowConfidence: { type: 'boolean' }, via: { type: 'string' }, confidence: { type: 'number' }, tag: { type: 'string' } } } },
         engine: { type: 'string', required: true },
         backend: { type: 'string' },
@@ -163,7 +195,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
           return runEvidence(query, { platform: { id: resolved.id, ...resolved.url ? { url: resolved.url } : {}, ...resolved.authProfile ? { authProfile: resolved.authProfile } : {}, ...resolved.rulePack ? { rulePack: resolved.rulePack } : {} } })
         }
         const result = await ctx.router.search({ query: args.query ?? '', count: args.count ?? 8, fresh: args.fresh ?? false, multi: false, signal: ctx.signal, platform: request, ...loginScope ? { loginScope } : {} })
-        return { platform: args.platform, sources: result.sources, engine: result.engine, ...result.backend ? { backend: result.backend } : {}, ...result.enginesTried ? { enginesTried: result.enginesTried } : {}, fromCache: result.fromCache, ...result.fallbackNote ? { fallbackNote: result.fallbackNote } : {} }
+        return { platform: args.platform, sources: result.sources, engine: result.engine, ...result.loginSuggestions?.length ? { loginSuggestions: result.loginSuggestions } : {}, ...result.backend ? { backend: result.backend } : {}, ...result.enginesTried ? { enginesTried: result.enginesTried } : {}, fromCache: result.fromCache, ...result.fallbackNote ? { fallbackNote: result.fallbackNote } : {} }
       }
       for (const key of ['url', 'authProfile', 'rulePack'] as const) if (args[key] !== undefined) throw new ActionArgError(key + ' only applies together with platform')
       if (!args.query) throw new ActionArgError('query is required', 'Pass query, or platform=rss with url.')
@@ -190,6 +222,7 @@ export const SEARCH_ACTIONS: ActionDef[] = [
       })
       return {
         ...result.content ? { content: result.content } : {},
+        ...result.loginSuggestions?.length ? { loginSuggestions: result.loginSuggestions } : {},
         sources: result.sources,
         engine: result.engine,
         enginesTried: result.enginesTried,
@@ -197,25 +230,8 @@ export const SEARCH_ACTIONS: ActionDef[] = [
         ...result.fallbackNote ? { fallbackNote: result.fallbackNote } : {},
       }
     },
-    render(value) {
-      const v = value as { content?: string; platform?: string; sources: SourceRow[]; engine: string; backend?: string; enginesTried?: string[]; fromCache: boolean; fallbackNote?: string }
-      if (v.platform !== undefined) return 'Platform: ' + v.platform + ' (via ' + (v.backend ?? v.engine) + (v.fromCache ? ', cached' : '') + ')\n\n' + formatSources(v.sources) + (v.fallbackNote ? '\n\n' + v.fallbackNote : '')
-      const tried = v.enginesTried ?? []
-      const pack = value as unknown as Partial<EvidenceOutput>
-      if (pack.resultId !== undefined && pack.evidence && pack.needs && pack.coveredNeeds && pack.gaps && pack.verification) {
-        return renderEvidenceOutput({ resultId: pack.resultId, profile: pack.profile ?? 'general', needs: pack.needs, evidence: pack.evidence, coveredNeeds: pack.coveredNeeds, gaps: pack.gaps, ...pack.uncertainNeeds ? { uncertainNeeds: pack.uncertainNeeds } : {}, partial: pack.partial === true, notes: pack.notes ?? [], verification: pack.verification, sources: v.sources, engine: v.engine, enginesTried: tried })
-      }
-      const parts: string[] = []
-      if (v.content) parts.push(v.content)
-      parts.push(formatSources(v.sources))
-      // Surface *why* the router fell back, so the model can adapt its query.
-      parts.push('Engine: ' + v.engine + (v.fromCache ? ' (cached)' : '') + (v.fallbackNote ? ' (' + v.fallbackNote + ')' : '') + (tried.length > 1 ? '; tried: ' + tried.join(', ') : ''))
-      // No blanket "cite the URLs" instruction: it pushes the model to answer from titles without reading. Point at fetching when the results are thin, and give an actionable retry hint when empty.
-      const withSnippet = v.sources.filter(s => s.snippet && s.snippet.trim()).length
-      if (!v.sources.length) parts.push('No usable results for this query. Retry with a different phrasing, a site: filter, or the "api documentation" / "<host> API" form.')
-      else if (withSnippet < v.sources.length) parts.push('These are navigation targets — several lack snippets. Fetch the most relevant 1-2 (read.fetch) before answering.')
-      return parts.join('\n\n')
-    },
+    // Login suggestions lead what the model reads, whatever the shape of the result (list, platform, evidence pack).
+    render: value => withSuggestionsFirst(renderRun(value), (value as { loginSuggestions?: LoginSuggestion[] }).loginSuggestions),
   },
   {
     name: 'search.recommend',

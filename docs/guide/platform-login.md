@@ -43,6 +43,8 @@
 
    **范围、失败切换与站点排队（`loginScope`）：** `search.run` 的 `loginScope`（登录 profile 的 id 列表，最多 8 个）限定本次搜索可以用哪些 Chrome profile，范围外的绝不使用；你在 dsh-browser 里设的范围优先于模型传的（结果说明里会写）。dsh-browser 提供 `loginPlan` 时按它给的候选顺序跑：被标记为“没连接 / 已确认未登录”的候选不会运行；只有“未登录”和“profile 没有连接”才切到下一个候选，验证码、风控、限流、超时一律不切换账号。候选全部不可用时报一条不可重试的错误，逐个列出各 profile 和要做的事（在哪个 Chrome profile 里登录 / 连接）。同一站点的搜索经 `siteTurn` 排队，排不上（等了 60 秒）就以可重试的“队列繁忙”结束；计划里 `warm` 为真时用持久的站点会话（`--site-session persistent`）代替一次性标签页。设置 `opencliProfile` 仍然优先于以上全部。`sources.status` 在非单 profile 的平台后标出 `[失败切换: 工作→个人]`，并显示你设的范围。
 
+   **搜前快速检查与登录建议（M3a）：** dsh-browser 的 `loginPlan` 给候选标上 `probe` 时，插件在占站点队列、跑搜索之前先调 `loginProbe`（最多等 10 秒）：它只看 cookie，不打开站点页面；答“未登录”的候选当作未登录跳过（按策略换下一个，不去搜，原来没登录时一次搜索要白等 18–30 秒；失败信息里写“快速检查显示未登录”），“没连接”当作 profile 没连接；其他答案、超时、出错都照常搜索。检查结果由 dsh-browser 自己记录，插件不再上报。这次搜索用到的平台出了登录问题（没登录、profile 没连接、候选全不可用）时，插件向 `loginHelp` 要登录页和注册页地址，在结果（或失败信息）**最前面**写一行 `建议登录：知乎 — Chrome profile「工作」未登录。登录页 … ；没有账号可以先注册 … ，注册后再登录。`，同时输出结构化的 `loginSuggestions`；设置卡片上设了“不再提示”的平台不写，这次没用到的平台不提。模型只把这一行转告你，不会自己去登录或打开页面；点 dsh-browser 设置卡片「OpenCLI 登录 profile」里的「打开登录页」按钮，登完再让它重搜。没有 `loginProbe` / `loginHelp` 的 dsh-browser 行为和上一版一样。
+
 3. 就这样。插件优先用 PATH 上的独立 `opencli`；PATH 里没有时（桌面版宿主的 PATH 常常很短）再找常见的全局安装位置，见 [CLI 适配](./cli-adapters.md#找不到-opencli-时)。它直接使用那个 Chrome 的登录态；登录态过期时提示“在你的 Chrome 里登录 <站点> 后重试”。
 
 要点：

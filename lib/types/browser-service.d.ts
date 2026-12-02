@@ -41,9 +41,10 @@ export interface LoginStatusRow {
     platform: string;
     action: LoginAction;
     state: LoginState;
-    evidence: 'observed' | 'checked';
+    evidence: 'observed' | 'checked' | 'probed';
     at: string;
     lastOkAt?: string;
+    probedAt?: string;
     code?: string;
 }
 export interface LoginProfileView {
@@ -91,7 +92,9 @@ export interface LoginPlanCandidate {
     skip?: {
         reason: 'disconnected' | 'needs_login';
         since?: string;
-    };
+    }; /** Ask `loginProbe` before the site turn. */
+    probe?: true; /** `@default` only: OpenCLI's own default profile, not a login profile (never probed, never reported, no suggestions). */
+    implicit?: true;
 }
 /** How the browser wants one platform's searches spread over login profiles. */
 export interface LoginPlan {
@@ -122,5 +125,33 @@ export interface LoginStrategyMethods {
         waitedMs: number;
     }>;
 }
-export type BrowserService = Pick<DshBrowserService, 'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'> & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods;
+export type LoginProbeResult = 'not_logged_in' | 'cookie_present' | 'unknown' | 'unsupported' | 'not_connected' | 'error';
+/** What the browser knows about logging in to a platform in a profile (M3a); both methods are optional. */
+export interface LoginHelp {
+    platform: string;
+    profile?: {
+        id: string;
+        label: string;
+    };
+    loginUrl?: string;
+    registerUrl?: string;
+    canOpenLogin: boolean;
+    muted: boolean;
+}
+export interface LoginHelpMethods {
+    /** A quick cookie check of the profile's login (no site page is opened); never throws. */
+    loginProbe?(input: {
+        profile: string;
+        platform: string;
+        signal?: AbortSignal;
+    }): Promise<{
+        result: LoginProbeResult;
+        message?: string;
+    }>;
+    loginHelp?(input: {
+        profile?: string;
+        platform: string;
+    }): LoginHelp;
+}
+export type BrowserService = Pick<DshBrowserService, 'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'> & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods & LoginHelpMethods;
 export {};
