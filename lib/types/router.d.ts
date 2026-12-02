@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { WebSearchRequest, WebSearchResult } from '@deepseek-ai/dsh-web';
 import type { Store } from './store.ts';
 import type { ResolvedConfig } from './config.ts';
+import type { LoginSuggestion } from './engine-error.ts';
 import { type EngineSearchOptions, type UsageRecorder } from './engines.ts';
 import type { ChainEntryReport, ChainReport } from './cli/chain.ts';
 import { type CostTier, type ProviderDescriptor, type Readiness, type ProviderRegistry } from './providers/index.ts';
@@ -71,6 +72,8 @@ export interface RouterSearchResult {
     fallbackNote?: string;
     /** Platform search: the backend of its chain that answered (`bili`, `browser-opencli`). */
     backend?: string;
+    /** Login problems met on the platforms of this search (never cached): the caller shows them before the results. */
+    loginSuggestions?: LoginSuggestion[];
 }
 /** One provider as `sources.status` reports it: the registry descriptor plus local readiness by dimension. */
 export interface ProviderReport {

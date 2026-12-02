@@ -23,6 +23,8 @@ import type { EvidencePack } from './types.ts'
 import { compileQuery } from './compile.ts'
 import type { ProviderRegistry } from '../providers/registry.ts'
 import { PlatformFailedError, SourceUnavailableError } from '../providers/unavailable.ts'
+import type { LoginSuggestion } from '../engine-error.ts'
+import { mergeSuggestions, suggestionsText } from '../login-profile.ts'
 
 export interface EvidenceRequest extends TaskInput {
   /** Explicit engine ids (tool `engines`). */
@@ -61,7 +63,7 @@ export interface EvidenceServiceDeps {
 }
 
 /** Pack as returned by the tool: `sources` shaped like every other exit. */
-export type EvidenceOutput = Omit<EvidencePack, 'sources'> & { sources: ReturnType<typeof shapeSources>; fromCache: false }
+export type EvidenceOutput = Omit<EvidencePack, 'sources'> & { sources: ReturnType<typeof shapeSources>; fromCache: false; /** Login problems the platforms of this search met; shown before the pack. */ loginSuggestions?: LoginSuggestion[] }
 
 export const PAGE_MAX_CHARS = 60_000
 /** Route id of the ctx.web engine (see providers/builtin.ts). */
@@ -222,12 +224,17 @@ export class EvidenceService {
       maxQueries: cfg.evidence.maxQueries,
     })
     let result: PipelineResult
+    let failedSuggestions: LoginSuggestion[] = []
     try {
       result = await runPipeline(spec, deps, optionsFor(explicit, deadlineMs))
     } catch (error) {
       // The explicit platform(s) ran and every one of them FAILED: that is a platform failure, with its own type.
-      if (!(error instanceof AllProvidersFailedError) || !explicit?.length || !registry || !explicit.every(id => registry.resolve(id)?.descriptor.kind === 'platform' && error.failedIds.includes(id))) throw error
-      const failure = new PlatformFailedError(error.message, explicit)
+      const met = error instanceof AllProvidersFailedError ? [...error.loginSuggestions] : []
+      const lead = met.length ? suggestionsText(met) + '\n' : ''
+      if (!(error instanceof AllProvidersFailedError) || !explicit?.length || !registry || !explicit.every(id => registry.resolve(id)?.descriptor.kind === 'platform' && error.failedIds.includes(id))) {
+        throw met.length && error instanceof AllProvidersFailedError ? new AllProvidersFailedError(lead + error.message, error.failedIds, met) : error
+      }
+      const failure = new PlatformFailedError(lead + error.message, explicit, met)
       // allowFallback covers a failed run too: the profile's web engines get what is left of the one overall deadline.
       const left = deadlineMs - (Date.now() - startedAt)
       if (!request.allowFallback || request.signal?.aborted || left < MIN_FALLBACK_MS) throw failure
@@ -241,14 +248,16 @@ export class EvidenceService {
         result = await runPipeline(spec, again, optionsFor(undefined, left))
       } catch (second) {
         if (request.signal?.aborted) throw second
-        throw new PlatformFailedError(failure.message + '; the web engines searched instead failed too: ' + (second instanceof Error ? second.message : String(second)), explicit)
+        throw new PlatformFailedError(failure.message + '; the web engines searched instead failed too: ' + (second instanceof Error ? second.message : String(second)), explicit, met)
       }
-      platformNotes.push(failure.message + ' (allowFallback: the platform ran and failed, the profile\'s web engines were searched instead)')
+      failedSuggestions = met
+      platformNotes.push(error.message + ' (allowFallback: the platform ran and failed, the profile\'s web engines were searched instead)')
     }
     result.pack.notes.unshift(...specNotes, ...scorerNotes, ...platformNotes)
     this.persist(result, request)
     const { sources, ...rest } = result.pack
-    return { ...rest, sources: shapeSources(sources, request.count), fromCache: false }
+    const suggestions = mergeSuggestions(failedSuggestions, result.loginSuggestions)
+    return { ...rest, sources: shapeSources(sources, request.count), fromCache: false, ...suggestions.length ? { loginSuggestions: suggestions } : {} }
   }
 
   /** Best-effort: the pack already exists, a storage failure must not lose it. */

@@ -43,7 +43,7 @@ export type LoginAction = 'search'
 export type LoginState = 'ready' | 'needs_login' | 'unverified' | 'blocked' | 'unknown'
 export type LoginOutcome = 'ok' | 'needs_login' | 'empty_unconfirmed' | 'blocked' | 'rate_limited' | 'profile_disconnected' | 'error'
 
-export interface LoginStatusRow { platform: string; action: LoginAction; state: LoginState; evidence: 'observed' | 'checked'; at: string; lastOkAt?: string; code?: string }
+export interface LoginStatusRow { platform: string; action: LoginAction; state: LoginState; evidence: 'observed' | 'checked' | 'probed'; at: string; lastOkAt?: string; probedAt?: string; code?: string }
 export interface LoginProfileView {
   id: string; label: string; opencliProfile?: string; platforms: string[]; default: boolean
   /** Platforms whose login strategies name this profile but that are not in `platforms` (their status rows are included). */
@@ -63,7 +63,7 @@ export interface LoginProfileMethods {
 }
 
 /** One login profile a platform search may try, in order (the browser decides the order and which are worth trying). */
-export interface LoginPlanCandidate { id: string; label: string; opencliProfile?: string; skip?: { reason: 'disconnected' | 'needs_login'; since?: string } }
+export interface LoginPlanCandidate { id: string; label: string; opencliProfile?: string; skip?: { reason: 'disconnected' | 'needs_login'; since?: string }; /** Ask `loginProbe` before the site turn. */ probe?: true }
 
 /** How the browser wants one platform's searches spread over login profiles. */
 export interface LoginPlan {
@@ -82,7 +82,25 @@ export interface LoginStrategyMethods {
   siteTurn?(input: { platform: string; profile: string; signal?: AbortSignal }): Promise<{ release(): void; waitedMs: number }>
 }
 
+export type LoginProbeResult = 'not_logged_in' | 'cookie_present' | 'unknown' | 'unsupported' | 'not_connected' | 'error'
+
+/** What the browser knows about logging in to a platform in a profile (M3a); both methods are optional. */
+export interface LoginHelp {
+  platform: string
+  profile?: { id: string; label: string }
+  loginUrl?: string
+  registerUrl?: string
+  canOpenLogin: boolean
+  muted: boolean
+}
+
+export interface LoginHelpMethods {
+  /** A quick cookie check of the profile's login (no site page is opened); never throws. */
+  loginProbe?(input: { profile: string; platform: string; signal?: AbortSignal }): Promise<{ result: LoginProbeResult; message?: string }>
+  loginHelp?(input: { profile?: string; platform: string }): LoginHelp
+}
+
 export type BrowserService = Pick<
   DshBrowserService,
   'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'
-> & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods
+> & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods & LoginHelpMethods

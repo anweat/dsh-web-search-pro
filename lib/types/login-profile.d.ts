@@ -9,6 +9,7 @@
  * @module web-search-pro/login-profile
  */
 import type { BrowserService, LoginOutcome, LoginPlan, LoginProfilesView } from './browser-service.ts';
+import type { LoginSuggestion } from './engine-error.ts';
 /** The browser profile a search is attributed to. */
 export interface LoginProfileRef {
     id: string;
@@ -94,6 +95,29 @@ export declare function readLoginPlan(browser: BrowserService | undefined, platf
 export declare function expectedPlanProfile(plan: LoginPlan | undefined): string | undefined;
 /** Expected profile id for the cache key of a search with this scope (no plan, no candidate: undefined). */
 export declare function expectedLoginProfile(browser: BrowserService | undefined, platform: string, scope?: readonly string[]): Promise<string | undefined>;
+/**
+ * What to tell about the login problems of one platform in THIS request: one entry per profile the browser's `loginHelp` answers for.
+ * A platform the user muted, a browser without `loginHelp`, a throwing or malformed answer: no entry (the M2 texts stay as they were).
+ */
+export declare function suggestionsFor(browser: BrowserService | undefined, platform: string, problems: readonly {
+    profile: {
+        id: string;
+        label: string;
+    };
+    reason: LoginSuggestion['reason'];
+}[]): LoginSuggestion[];
+/** Union of suggestion lists without repeats (same platform, profile and reason). */
+export declare function mergeSuggestions(...lists: readonly (readonly LoginSuggestion[] | undefined)[]): LoginSuggestion[];
+/** Puts suggestions on a failure (merged with those it carries); returns the same error. */
+export declare function attachSuggestions<E>(error: E, suggestions: readonly LoginSuggestion[]): E;
+/** The suggestions a failure carries (none for anything else). */
+export declare function suggestionsOfError(error: unknown): LoginSuggestion[];
+/** One Chinese line per platform: what to log in to, where, and the button in the browser's settings card. */
+export declare function suggestionLines(suggestions: readonly LoginSuggestion[]): string[];
+/** The suggestion lines as one block, or '' for none. They go before everything else the model reads for that search. */
+export declare function suggestionsText(suggestions: readonly LoginSuggestion[] | undefined): string;
+/** `text` with the suggestion block in front (nothing in front when there are none). */
+export declare function withSuggestionsFirst(text: string, suggestions: readonly LoginSuggestion[] | undefined): string;
 /** What a route supplies so the loop can run, fail and report in its own error type. */
 export interface LoginRunHooks<T> {
     browser: BrowserService | undefined;
@@ -115,6 +139,8 @@ export interface LoginRunHooks<T> {
     decorate?(error: unknown, login: ResolvedLogin): Promise<unknown>;
     /** Test seam. */
     now?: () => number;
+    /** Test seam: how long the quick login check may take (default 10 s). */
+    probeBudgetMs?: number;
 }
 export interface LoginRunResult<T> {
     value: T;
@@ -122,6 +148,8 @@ export interface LoginRunResult<T> {
     notes: string[];
     /** The browser profile id that produced the value (planned runs only). */
     profile?: string;
+    /** Login problems met on the way (a profile skipped or failed over); the caller shows them before the results. */
+    suggestions?: LoginSuggestion[];
 }
 /**
  * One platform search over the login profiles, for both opencli routes:

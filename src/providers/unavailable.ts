@@ -6,6 +6,8 @@
  * @module web-search-pro/providers/unavailable
  */
 
+import type { LoginSuggestion } from '../engine-error.ts'
+
 export class SourceUnavailableError extends Error {
   readonly code = 'SOURCE_UNAVAILABLE'
   /** Route id of the provider (`zhihu`). */
@@ -28,9 +30,12 @@ export class SourceUnavailableError extends Error {
 export class PlatformFailedError extends Error {
   /** Route id(s) of the platform(s) that failed. */
   readonly platforms: readonly string[]
-  constructor(message: string, platforms: readonly string[]) {
+  /** The login problems the search met (their text already leads the message). */
+  readonly loginSuggestions: readonly LoginSuggestion[]
+  constructor(message: string, platforms: readonly string[], loginSuggestions: readonly LoginSuggestion[] = []) {
     super(message)
     this.name = 'PlatformFailedError'
     this.platforms = platforms
+    this.loginSuggestions = loginSuggestions
   }
 }

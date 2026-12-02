@@ -13,6 +13,7 @@ import { shapeSources } from '../util.ts';
 import { type TaskInput } from './task.ts';
 import type { EvidencePack } from './types.ts';
 import type { ProviderRegistry } from '../providers/registry.ts';
+import type { LoginSuggestion } from '../engine-error.ts';
 export interface EvidenceRequest extends TaskInput {
     /** Explicit engine ids (tool `engines`). */
     engines?: string[] | undefined;
@@ -59,7 +60,8 @@ export interface EvidenceServiceDeps {
 /** Pack as returned by the tool: `sources` shaped like every other exit. */
 export type EvidenceOutput = Omit<EvidencePack, 'sources'> & {
     sources: ReturnType<typeof shapeSources>;
-    fromCache: false;
+    fromCache: false; /** Login problems the platforms of this search met; shown before the pack. */
+    loginSuggestions?: LoginSuggestion[];
 };
 export declare const PAGE_MAX_CHARS = 60000;
 export declare class EvidenceService {

@@ -13,7 +13,8 @@ import crypto from 'node:crypto'
 import {
   EngineError, customPlatformEngine, rssEngine, type Engine, type EngineDeps,
 } from '../engines.ts'
-import { describeFailure, type SearchPageOutcome } from '../engine-error.ts'
+import { describeFailure, type LoginSuggestion, type SearchPageOutcome } from '../engine-error.ts'
+import { attachSuggestions, mergeSuggestions, suggestionsOfError } from '../login-profile.ts'
 import { browserGap, type BrowserMethod } from '../browser-access.ts'
 import type { CustomPlatformSpec } from '../config.ts'
 import { chainReport, resolveChain } from '../cli/chain.ts'
@@ -30,13 +31,16 @@ export function chainEngine(id: string, label: string, chain: readonly Engine[])
     async search(query, count, signal, options) {
       const errors: unknown[] = []
       const notes: string[] = []
+      // Login problems met by legs that failed; a later leg's answer or failure still carries them.
+      const met = (): LoginSuggestion[] => mergeSuggestions(...errors.map(suggestionsOfError))
       for (const engine of chain) {
         if (!engine.available()) { notes.push(engine.id + ': ' + (engine.unavailableReason?.() ?? 'unavailable')); continue }
         try {
           const outcome = await engine.search(query, count, signal, options)
           // The legs that were passed over are named with their reasons, so a fall-through is never silent.
           const passed = notes.length ? ['skipped backends: ' + notes.join('; ')] : []
-          return { ...outcome, via: outcome.via ?? engine.id, backend: outcome.backend ?? engine.backend ?? engine.id, ...passed.length || outcome.notes?.length ? { notes: [...passed, ...outcome.notes ?? []] } : {} }
+          const suggestions = mergeSuggestions(met(), outcome.loginSuggestions)
+          return { ...outcome, via: outcome.via ?? engine.id, backend: outcome.backend ?? engine.backend ?? engine.id, ...passed.length || outcome.notes?.length ? { notes: [...passed, ...outcome.notes ?? []] } : {}, ...suggestions.length ? { loginSuggestions: suggestions } : {} }
         } catch (error) {
           if (signal?.aborted) throw error
           errors.push(error)
@@ -54,9 +58,9 @@ export function chainEngine(id: string, label: string, chain: readonly Engine[])
       const code = (error: unknown): unknown => fieldOf(error, 'code')
       const outcomes = new Set(errors.map(error => fieldOf(error, 'outcome')).filter((o): o is SearchPageOutcome => typeof o === 'string'))
       const outcome = outcomes.size === 1 ? [...outcomes][0] : undefined
-      if (errors.every(error => code(error) === 'ENGINE_EMPTY')) throw new EngineError(notes.join('; '), 'ENGINE_EMPTY', false, undefined, outcome)
+      if (errors.every(error => code(error) === 'ENGINE_EMPTY')) throw attachSuggestions(new EngineError(notes.join('; '), 'ENGINE_EMPTY', false, undefined, outcome), met())
       // A rejected login of any leg stays visible as ENGINE_AUTH (sources.status shows the credential as rejected); retryability is the OR of the legs: a captcha or a login wall (not retryable) adds nothing to it, so it never starts a cooldown by itself.
-      throw new EngineError(notes.join('; '), errors.some(error => code(error) === 'ENGINE_AUTH') ? 'ENGINE_AUTH' : 'ENGINE_ERROR', errors.some(error => fieldOf(error, 'retryable') !== false), undefined, outcome)
+      throw attachSuggestions(new EngineError(notes.join('; '), errors.some(error => code(error) === 'ENGINE_AUTH') ? 'ENGINE_AUTH' : 'ENGINE_ERROR', errors.some(error => fieldOf(error, 'retryable') !== false), undefined, outcome), met())
     }
   }
 }

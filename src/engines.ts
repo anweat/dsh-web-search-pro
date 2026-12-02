@@ -12,7 +12,7 @@ import { browserGap, requireBrowser, type BrowserMethod } from './browser-access
 import { PLATFORM_SEARCH_SPECS, parseCookieString, type PlatformSearchSpec } from './platform-search.ts'
 import type { CustomPlatformSpec } from './config.ts'
 import { ExaClient, type ExaSearchRequest } from './exa-client.ts'
-import { describeFailure, EngineError } from './engine-error.ts'
+import { describeFailure, EngineError, type LoginSuggestion } from './engine-error.ts'
 import { sourcesOfSearchPage } from './search-page.ts'
 import { cliSpecEngine, specEnv } from './cli/engine.ts'
 import { builtinSpecById } from './cli/builtin-specs.ts'
@@ -53,6 +53,8 @@ export interface SearchOutcome {
   notes?: string[]
   /** The browser login profile that produced the result (an opencli platform search that ran under a login plan); it keys the cache. */
   loginProfile?: string
+  /** Login problems met on the way on the platforms of this search (a profile skipped or failed over); shown before the results. */
+  loginSuggestions?: LoginSuggestion[]
 }
 
 export interface Engine {
@@ -643,7 +645,7 @@ export function opencliEngine(platform: string, deps: EngineDeps): Engine {
       if (profileProblem) throw new EngineError('opencli ' + platform + ' search not run: ' + profileProblem + '（在 wsp 设置 `opencliProfile` 里改正，或留空）', 'ENGINE_UNAVAILABLE', false)
       // `--profile` is a root option: it goes before the adapter name. One shared loop (login-profile.ts) picks the profile(s):
       // the setting, else the browser's login plan (candidates, failover, site turn), else the browser's rule for the platform.
-      const { value, notes, profile } = await runWithLogin({
+      const { value, notes, profile, suggestions } = await runWithLogin({
         browser, platform, setting: deps.opencliProfile, scope: options?.login?.scope, signal,
         run: (login, warm) => runOpencliSearch(browser, platform, adapter, login, query, count, signal, warm),
         // The browser already knows this profile is not connected: fail at once instead of waiting for the extension (nothing to report).
@@ -658,7 +660,7 @@ export function opencliEngine(platform: string, deps: EngineDeps): Engine {
           return error
         },
       })
-      return { sources: value, ...profile ? { loginProfile: profile } : {}, ...notes.length ? { notes } : {} }
+      return { sources: value, ...profile ? { loginProfile: profile } : {}, ...notes.length ? { notes } : {}, ...suggestions?.length ? { loginSuggestions: suggestions } : {} }
     },
   }
 }

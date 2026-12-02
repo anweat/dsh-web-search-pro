@@ -10,6 +10,7 @@
  */
 
 import type { BrowserService, LoginOutcome, LoginPlan, LoginPlanCandidate, LoginProfilesView } from './browser-service.ts'
+import type { LoginSuggestion } from './engine-error.ts'
 import { classifyOpencliConnect, opencliProfileOf, opencliProfileProblem } from './cli/opencli-profile.ts'
 import { CliAdapterError } from './cli/runner.ts'
 
@@ -215,7 +216,7 @@ function candidateOf(value: unknown): LoginPlanCandidate | undefined {
   if (ref.opencliProfile !== undefined && (opencliProfileProblem(ref.opencliProfile) || opencliProfileOf(ref.opencliProfile) === undefined)) return undefined
   const skip = (value as { skip?: { reason?: unknown; since?: unknown } }).skip
   const reason = skip?.reason
-  return { ...ref, ...reason === 'disconnected' || reason === 'needs_login' ? { skip: { reason, ...isText(skip?.since) ? { since: skip!.since as string } : {} } } : {} }
+  return { ...ref, ...reason === 'disconnected' || reason === 'needs_login' ? { skip: { reason, ...isText(skip?.since) ? { since: skip!.since as string } : {} } } : {}, ...(value as { probe?: unknown }).probe === true ? { probe: true as const } : {} }
 }
 
 /** A malformed plan counts as none (the search then behaves as before the plan existed). */
@@ -270,12 +271,12 @@ function confirmedAgo(since: string | undefined, now: number): string {
   return (hours <= 48 ? hours + ' 小时内' : Math.floor(hours / 24) + ' 天前') + '确认未登录（' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + '）'
 }
 
-interface Cause { candidate: LoginPlanCandidate; why: 'disconnected' | 'needs_login'; skipped: boolean }
+interface Cause { candidate: LoginPlanCandidate; why: 'disconnected' | 'needs_login'; skipped: boolean; /** The quick check (not a search) said the profile is not logged in. */ probed?: boolean }
 
 function causeText(cause: Cause, now: number): string {
   const label = '「' + cause.candidate.label + '」'
   if (cause.why === 'disconnected') return label + '没有连接'
-  return label + (cause.skipped ? confirmedAgo(cause.candidate.skip?.since, now) : '未登录')
+  return label + (cause.skipped ? confirmedAgo(cause.candidate.skip?.since, now) : cause.probed ? '快速检查显示未登录' : '未登录')
 }
 
 /** What to do for each profile that could not be used (named by its Chrome profile label). */
@@ -293,6 +294,134 @@ function planNotes(plan: LoginPlan): string[] {
   if (plan.scope.ignored?.length) notes.push('登录范围里被忽略的: ' + plan.scope.ignored.join('、'))
   if (plan.note) notes.push(plan.note)
   return notes
+}
+
+// ── pre-search probe (M3a) ──────────────────────────────────────────────────
+
+const PROBE_BUDGET_MS = 10_000
+
+/**
+ * The browser's quick login check (a cookie look, no site page) of a candidate that asks for it, before its site turn.
+ * `not_logged_in` / `not_connected` mean "do not search this candidate"; anything else (a cookie, unknown, unsupported, an error, a throw, no
+ * answer within the budget) means "search as usual". The browser records what it found itself: nothing is reported from here.
+ * A cancelled call throws like a cancelled search.
+ */
+async function probeCandidate<T>(hooks: LoginRunHooks<T>, candidate: LoginPlanCandidate): Promise<'not_logged_in' | 'not_connected' | undefined> {
+  const { browser, platform, signal } = hooks
+  if (candidate.probe !== true || typeof browser?.loginProbe !== 'function') return undefined
+  const budget = hooks.probeBudgetMs ?? PROBE_BUDGET_MS
+  const control = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  const cancelled = new Promise<'cancelled'>(resolve => {
+    onAbort = () => { control.abort(); resolve('cancelled') }
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener('abort', onAbort, { once: true })
+  })
+  const timeout = new Promise<'timeout'>(resolve => { timer = setTimeout(() => { control.abort(); resolve('timeout') }, budget); timer.unref?.() })
+  const answer = Promise.resolve().then(() => browser.loginProbe!({ profile: candidate.id, platform, signal: control.signal })).then(r => (r as { result?: unknown } | undefined)?.result, () => 'error')
+  try {
+    const result = await Promise.race([answer, timeout, cancelled])
+    if (signal?.aborted) throw signal.reason ?? new DOMException('This operation was aborted', 'AbortError')
+    return result === 'not_logged_in' || result === 'not_connected' ? result : undefined
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (onAbort) signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+// ── login suggestions (M3a) ─────────────────────────────────────────────────
+
+const PLATFORM_NAME: Readonly<Record<string, string>> = {
+  zhihu: '知乎', weibo: '微博', xiaohongshu: '小红书', tieba: '贴吧', douyin: '抖音', reddit: 'Reddit', twitter: 'X', bilibili: 'B 站', douban: '豆瓣',
+  instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', wechat: '微信',
+}
+
+const httpUrl = (value: unknown): string | undefined => (typeof value === 'string' && /^https?:\/\/\S+$/i.test(value) ? value : undefined)
+
+/**
+ * What to tell about the login problems of one platform in THIS request: one entry per profile the browser's `loginHelp` answers for.
+ * A platform the user muted, a browser without `loginHelp`, a throwing or malformed answer: no entry (the M2 texts stay as they were).
+ */
+export function suggestionsFor(browser: BrowserService | undefined, platform: string, problems: readonly { profile: { id: string; label: string }; reason: LoginSuggestion['reason'] }[]): LoginSuggestion[] {
+  if (typeof browser?.loginHelp !== 'function') return []
+  const out: LoginSuggestion[] = []
+  const seen = new Set<string>()
+  for (const problem of problems) {
+    if (seen.has(problem.profile.id)) continue
+    seen.add(problem.profile.id)
+    let help: unknown
+    try { help = browser.loginHelp({ profile: problem.profile.id, platform }) } catch { continue }
+    if (help === null || typeof help !== 'object' || typeof (help as { then?: unknown }).then === 'function') continue
+    const { muted, canOpenLogin, loginUrl, registerUrl } = help as Record<string, unknown>
+    if (muted === true) continue
+    out.push({
+      platform, profile: problem.profile.id, profileLabel: problem.profile.label, reason: problem.reason,
+      ...httpUrl(loginUrl) ? { loginUrl: httpUrl(loginUrl)! } : {}, ...httpUrl(registerUrl) ? { registerUrl: httpUrl(registerUrl)! } : {}, canOpenLogin: canOpenLogin === true,
+    })
+  }
+  return out
+}
+
+function suggestionsOfCauses(browser: BrowserService | undefined, platform: string, causes: readonly Cause[]): LoginSuggestion[] {
+  return suggestionsFor(browser, platform, causes.map(c => ({ profile: c.candidate, reason: c.why === 'needs_login' ? 'needs_login' as const : 'not_connected' as const })))
+}
+
+function single(browser: BrowserService | undefined, platform: string, login: ResolvedLogin, reason: LoginSuggestion['reason']): LoginSuggestion[] {
+  return login.profile ? suggestionsFor(browser, platform, [{ profile: login.profile, reason }]) : []
+}
+
+/** Union of suggestion lists without repeats (same platform, profile and reason). */
+export function mergeSuggestions(...lists: readonly (readonly LoginSuggestion[] | undefined)[]): LoginSuggestion[] {
+  const out: LoginSuggestion[] = []
+  for (const list of lists) for (const s of list ?? []) if (!out.some(o => o.platform === s.platform && o.profile === s.profile && o.reason === s.reason)) out.push(s)
+  return out
+}
+
+/** Puts suggestions on a failure (merged with those it carries); returns the same error. */
+export function attachSuggestions<E>(error: E, suggestions: readonly LoginSuggestion[]): E {
+  if (suggestions.length && error instanceof Error) {
+    const target = error as Error & { loginSuggestions?: LoginSuggestion[] }
+    target.loginSuggestions = mergeSuggestions(target.loginSuggestions, suggestions)
+  }
+  return error
+}
+
+/** The suggestions a failure carries (none for anything else). */
+export function suggestionsOfError(error: unknown): LoginSuggestion[] {
+  const list = (error as { loginSuggestions?: unknown } | null)?.loginSuggestions
+  return Array.isArray(list) ? list as LoginSuggestion[] : []
+}
+
+function segmentOf(s: LoginSuggestion, name: string): string {
+  const where = 'Chrome profile「' + (s.profileLabel ?? s.profile ?? '') + '」'
+  if (s.reason === 'not_connected') return '建议打开 ' + where + '并启用 OpenCLI 扩展（' + name + '在这个 profile 里）。'
+  const domain = SITE_DOMAIN[s.platform] ?? s.platform
+  const register = s.registerUrl ? '没有账号可以先注册 ' + s.registerUrl + ' ，注册后再登录。' : ''
+  const login = s.loginUrl ? '登录页 ' + s.loginUrl + ' ' + (s.registerUrl ? '；' : '。') : '在 ' + where + '里登录 ' + domain + (s.registerUrl ? ' 。' : '。')
+  return where + '未登录。' + login + register
+}
+
+/** One Chinese line per platform: what to log in to, where, and the button in the browser's settings card. */
+export function suggestionLines(suggestions: readonly LoginSuggestion[]): string[] {
+  const byPlatform = new Map<string, LoginSuggestion[]>()
+  for (const s of suggestions) byPlatform.set(s.platform, [...byPlatform.get(s.platform) ?? [], s])
+  return [...byPlatform].map(([platform, items]) => {
+    const name = PLATFORM_NAME[platform] ?? platform
+    const button = items.some(s => s.reason === 'needs_login' && s.canOpenLogin) ? ' 也可以在 dsh-browser 设置卡片的「OpenCLI 登录 profile」里点「打开登录页」。' : ''
+    return '建议登录：' + name + ' — ' + items.map(s => segmentOf(s, name)).join(' ') + button
+  })
+}
+
+/** The suggestion lines as one block, or '' for none. They go before everything else the model reads for that search. */
+export function suggestionsText(suggestions: readonly LoginSuggestion[] | undefined): string {
+  return suggestions?.length ? suggestionLines(suggestions).join('\n') : ''
+}
+
+/** `text` with the suggestion block in front (nothing in front when there are none). */
+export function withSuggestionsFirst(text: string, suggestions: readonly LoginSuggestion[] | undefined): string {
+  const block = suggestionsText(suggestions)
+  return block ? block + '\n\n' + text : text
 }
 
 /** What a route supplies so the loop can run, fail and report in its own error type. */
@@ -316,6 +445,8 @@ export interface LoginRunHooks<T> {
   decorate?(error: unknown, login: ResolvedLogin): Promise<unknown>
   /** Test seam. */
   now?: () => number
+  /** Test seam: how long the quick login check may take (default 10 s). */
+  probeBudgetMs?: number
 }
 
 export interface LoginRunResult<T> {
@@ -324,6 +455,8 @@ export interface LoginRunResult<T> {
   notes: string[]
   /** The browser profile id that produced the value (planned runs only). */
   profile?: string
+  /** Login problems met on the way (a profile skipped or failed over); the caller shows them before the results. */
+  suggestions?: LoginSuggestion[]
 }
 
 function loginOf(candidate: LoginPlanCandidate): ResolvedLogin {
@@ -364,15 +497,17 @@ export async function runWithLogin<T>(hooks: LoginRunHooks<T>): Promise<LoginRun
     notes.push(setting ? '本次搜索用 wsp 设置 opencliProfile（' + setting + '），它优先于 loginScope' : '登录范围没有生效：dsh-browser 没有提供登录策略（loginPlan）')
   }
   const login = await resolveLoginProfile({ setting: hooks.setting, browser, platform })
-  if (login.connected === 'no') throw hooks.disconnected(login)
+  if (login.connected === 'no') throw attachSuggestions(hooks.disconnected(login), single(browser, platform, login, 'not_connected'))
   try {
     const value = await hooks.run(login, false)
     reportLogin(browser, login, platform, { outcome: 'ok' })
     return { value, notes }
   } catch (error) {
     // One report per search, here: a cancelled search says nothing about the login and is not reported.
-    reportLogin(browser, login, platform, loginOutcomeOf(error, signal))
-    throw hooks.decorate ? await hooks.decorate(error, login) : error
+    const outcome = loginOutcomeOf(error, signal)
+    reportLogin(browser, login, platform, outcome)
+    const thrown = hooks.decorate ? await hooks.decorate(error, login) : error
+    throw attachSuggestions(thrown, outcome?.outcome === 'needs_login' ? single(browser, platform, login, 'needs_login') : outcome?.outcome === 'profile_disconnected' ? single(browser, platform, login, 'not_connected') : [])
   }
 }
 
@@ -384,29 +519,33 @@ async function planned<T>(hooks: LoginRunHooks<T>, plan: LoginPlan): Promise<Log
   const causes: Cause[] = []
   for (const candidate of tries) {
     if (candidate.skip) { causes.push({ candidate, why: candidate.skip.reason, skipped: true }); continue }
+    // The quick check goes first: a profile it finds logged out costs no site turn and no search.
+    const checked = await probeCandidate(hooks, candidate)
+    if (checked) { causes.push({ candidate, why: checked === 'not_logged_in' ? 'needs_login' : 'disconnected', skipped: false, ...checked === 'not_logged_in' ? { probed: true } : {} }); continue }
     const login = loginOf(candidate)
     const turn = await takeTurn(hooks, candidate)
     try {
       const value = await hooks.run(login, plan.warm)
       reportLogin(browser, login, platform, { outcome: 'ok' })
       if (causes.length) notes.push(causes.map(c => causeText(c, now())).join('；') + '，改用「' + candidate.label + '」')
-      return { value, notes, profile: candidate.id }
+      const suggestions = suggestionsOfCauses(browser, platform, causes)
+      return { value, notes, profile: candidate.id, ...suggestions.length ? { suggestions } : {} }
     } catch (error) {
       const outcome = loginOutcomeOf(error, signal)
       reportLogin(browser, login, platform, outcome)
-      if (outcome && plan.mode === 'failover' && (outcome.outcome === 'needs_login' || outcome.outcome === 'profile_disconnected')) {
+      if (outcome && (outcome.outcome === 'needs_login' || outcome.outcome === 'profile_disconnected')) {
         causes.push({ candidate, why: outcome.outcome === 'needs_login' ? 'needs_login' : 'disconnected', skipped: false })
-        continue
+        if (plan.mode === 'failover') continue
       }
-      throw hooks.decorate ? await hooks.decorate(error, login) : error
+      throw attachSuggestions(hooks.decorate ? await hooks.decorate(error, login) : error, suggestionsOfCauses(browser, platform, causes))
     } finally {
       try { turn?.release() } catch { /* the turn is the browser's bookkeeping */ }
     }
   }
   const last = causes[causes.length - 1]!
-  throw hooks.exhausted(
+  throw attachSuggestions(hooks.exhausted(
     '登录 profile 都不可用：' + causes.map(c => causeText(c, now())).join('；'),
     causes.map(c => causeHint(c, platform)).join('；'),
     last.why === 'needs_login' ? 'needs_login' : 'profile_disconnected',
-  )
+  ), suggestionsOfCauses(browser, platform, causes))
 }
