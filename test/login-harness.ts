@@ -78,7 +78,10 @@ function standaloneScript(results: Record<string, Kind>): string {
     const code = kind === 'ok' || kind === 'empty' ? 0 : FAILURES[kind].code
     return 'if [ "$1" = "--profile" ] && [ "$2" = "' + profile + '" ] && [ "$4" = "search" ] && [ "$5" != "--help" ]; then\nprintf \'%s\\n\' "$*" >> "$(dirname "$0")/argv.log"\n' + body + 'exit ' + code + '\nfi'
   }).join('\n')
-  return pre + '\n' + fakeOpencli({ zhihu: { stdout: rowsOf('standalone', 'default') } })
+  // No `--profile` (opencli's own default; the implicit candidate and M1 without a rule): `results['']` decides what it answers.
+  const bare = results[''] ?? 'ok'
+  const site = bare === 'ok' ? { stdout: rowsOf('standalone', 'default') } : bare === 'empty' ? { stdout: '[]' } : { stderr: FAILURES[bare].stderr, code: FAILURES[bare].code }
+  return pre + '\n' + fakeOpencli({ zhihu: site })
 }
 
 export async function withEnv(route: Route, options: Options, fn: (env: Env) => Promise<void>): Promise<void> {

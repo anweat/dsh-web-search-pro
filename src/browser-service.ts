@@ -63,7 +63,7 @@ export interface LoginProfileMethods {
 }
 
 /** One login profile a platform search may try, in order (the browser decides the order and which are worth trying). */
-export interface LoginPlanCandidate { id: string; label: string; opencliProfile?: string; skip?: { reason: 'disconnected' | 'needs_login'; since?: string }; /** Ask `loginProbe` before the site turn. */ probe?: true }
+export interface LoginPlanCandidate { id: string; label: string; opencliProfile?: string; skip?: { reason: 'disconnected' | 'needs_login'; since?: string }; /** Ask `loginProbe` before the site turn. */ probe?: true; /** `@default` only: OpenCLI's own default profile, not a login profile (never probed, never reported, no suggestions). */ implicit?: true }
 
 /** How the browser wants one platform's searches spread over login profiles. */
 export interface LoginPlan {

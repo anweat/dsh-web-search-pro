@@ -86,6 +86,8 @@ export declare const LOGIN_SCOPE_MAX = 8;
 export declare function loginScopeProblem(value: unknown): string | undefined;
 /** The scope as the calls pass it on: deduplicated, absent when empty. */
 export declare function loginScopeOf(value: unknown): string[] | undefined;
+/** The id of the implicit plan candidate: OpenCLI's default profile when no login profile serves the platform. */
+export declare const IMPLICIT_PROFILE = "@default";
 /** The browser's login plan for a platform (and the scope the call named), or undefined when it has no such method, throws, is slow or answers nonsense. */
 export declare function readLoginPlan(browser: BrowserService | undefined, platform: string, scope?: readonly string[], budgetMs?: number): Promise<LoginPlan | undefined>;
 /**

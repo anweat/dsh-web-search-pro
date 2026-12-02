@@ -210,9 +210,17 @@ export function loginScopeOf(value: unknown): string[] | undefined {
 
 const PLAN_BUDGET_MS = 1000
 
+/** The id of the implicit plan candidate: OpenCLI's default profile when no login profile serves the platform. */
+export const IMPLICIT_PROFILE = '@default'
+
 function candidateOf(value: unknown): LoginPlanCandidate | undefined {
   const ref = refOf(value)
   if (!ref) return undefined
+  // `@default` is the browser's implicit candidate (OpenCLI's own default profile): accepted only with `implicit: true`, and nothing else may carry the flag.
+  const implicit = (value as { implicit?: unknown }).implicit === true
+  if (implicit !== (ref.id === IMPLICIT_PROFILE)) return undefined
+  if (implicit) return { id: IMPLICIT_PROFILE, label: ref.label, implicit: true }
+  if (!LOGIN_SCOPE_PATTERN.test(ref.id)) return undefined
   if (ref.opencliProfile !== undefined && (opencliProfileProblem(ref.opencliProfile) || opencliProfileOf(ref.opencliProfile) === undefined)) return undefined
   const skip = (value as { skip?: { reason?: unknown; since?: unknown } }).skip
   const reason = skip?.reason
@@ -252,7 +260,7 @@ export async function readLoginPlan(browser: BrowserService | undefined, platfor
 export function expectedPlanProfile(plan: LoginPlan | undefined): string | undefined {
   if (!plan) return undefined
   const tries = plan.mode === 'failover' ? plan.candidates : plan.candidates.slice(0, 1)
-  return tries.find(c => !c.skip)?.id
+  return tries.find(c => !c.skip && !c.implicit)?.id
 }
 
 /** Expected profile id for the cache key of a search with this scope (no plan, no candidate: undefined). */
@@ -460,6 +468,8 @@ export interface LoginRunResult<T> {
 }
 
 function loginOf(candidate: LoginPlanCandidate): ResolvedLogin {
+  // The implicit candidate is no profile: no `--profile`, nothing to report to, nothing to name in a hint (the M1 texts for "no profile").
+  if (candidate.implicit) return { rootArgs: [] }
   const value = candidate.opencliProfile === undefined ? undefined : opencliProfileOf(candidate.opencliProfile)
   return { ...value ? { opencliProfile: value } : {}, rootArgs: value ? ['--profile', value] : [], profile: { id: candidate.id, label: candidate.label, ...value ? { opencliProfile: value } : {} }, source: 'browser' }
 }
@@ -520,17 +530,18 @@ async function planned<T>(hooks: LoginRunHooks<T>, plan: LoginPlan): Promise<Log
   for (const candidate of tries) {
     if (candidate.skip) { causes.push({ candidate, why: candidate.skip.reason, skipped: true }); continue }
     // The quick check goes first: a profile it finds logged out costs no site turn and no search.
-    const checked = await probeCandidate(hooks, candidate)
+    const checked = candidate.implicit ? undefined : await probeCandidate(hooks, candidate)
     if (checked) { causes.push({ candidate, why: checked === 'not_logged_in' ? 'needs_login' : 'disconnected', skipped: false, ...checked === 'not_logged_in' ? { probed: true } : {} }); continue }
     const login = loginOf(candidate)
     const turn = await takeTurn(hooks, candidate)
     try {
       const value = await hooks.run(login, plan.warm)
-      reportLogin(browser, login, platform, { outcome: 'ok' })
+      if (!candidate.implicit) reportLogin(browser, login, platform, { outcome: 'ok' })
       if (causes.length) notes.push(causes.map(c => causeText(c, now())).join('；') + '，改用「' + candidate.label + '」')
       const suggestions = suggestionsOfCauses(browser, platform, causes)
-      return { value, notes, profile: candidate.id, ...suggestions.length ? { suggestions } : {} }
+      return { value, notes, ...candidate.implicit ? {} : { profile: candidate.id }, ...suggestions.length ? { suggestions } : {} }
     } catch (error) {
+      if (candidate.implicit) throw attachSuggestions(hooks.decorate ? await hooks.decorate(error, login) : error, suggestionsOfCauses(browser, platform, causes))
       const outcome = loginOutcomeOf(error, signal)
       reportLogin(browser, login, platform, outcome)
       if (outcome && (outcome.outcome === 'needs_login' || outcome.outcome === 'profile_disconnected')) {

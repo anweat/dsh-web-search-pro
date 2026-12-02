@@ -93,7 +93,8 @@ export interface LoginPlanCandidate {
         reason: 'disconnected' | 'needs_login';
         since?: string;
     }; /** Ask `loginProbe` before the site turn. */
-    probe?: true;
+    probe?: true; /** `@default` only: OpenCLI's own default profile, not a login profile (never probed, never reported, no suggestions). */
+    implicit?: true;
 }
 /** How the browser wants one platform's searches spread over login profiles. */
 export interface LoginPlan {
