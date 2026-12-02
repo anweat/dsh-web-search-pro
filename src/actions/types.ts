@@ -20,7 +20,7 @@ import type { ProviderState } from '../provider.ts'
 import type { OverlayStore } from '../overlay.ts'
 import type { PendingRestart } from '../restart.ts'
 
-export const ACTION_GROUPS = ['search', 'read', 'history', 'sources', 'rules', 'cache', 'config'] as const
+export const ACTION_GROUPS = ['search', 'read', 'history', 'sources', 'rules', 'platforms', 'cache', 'config'] as const
 export type ActionGroup = typeof ACTION_GROUPS[number]
 
 /**
@@ -167,7 +167,7 @@ export class ActionConflictError extends Error {
 
 export const ERROR_CODES = [
   'INVALID_ARGS', 'UNKNOWN_ACTION', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED',
-  'DEADLINE', 'CANCELLED', 'NOT_FOUND', 'ACTION_FAILED',
+  'DEADLINE', 'CANCELLED', 'NOT_FOUND', 'ACTION_FAILED', 'PLATFORM_NEEDS_DIRECTION',
 ] as const
 export type ErrorCode = typeof ERROR_CODES[number]
 

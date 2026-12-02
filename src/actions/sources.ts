@@ -6,6 +6,8 @@
 
 import { cleanLoginProfiles, LOGIN_PROFILES_SCHEMA, LOGIN_STRATEGY_SCHEMA, profilePlatforms, profileSummaryLines, readLoginStrategy, type LoginStrategyView } from './login-profiles.ts'
 import { readLoginProfiles } from '../login-profile.ts'
+import { ownRuntimeOf } from '../own/runtime.ts'
+import { ownPlatformsLine, type OwnPlatformStatus } from '../own/platforms.ts'
 import type { LoginProfilesView } from '../browser-service.ts'
 import { browserLaunchReadiness, browserOpencliVersion, browserState } from '../browser-access.ts'
 import { defaultInstaller, detectDeps, installDep, withBrowserOpencli } from '../deps.ts'
@@ -154,6 +156,7 @@ export const SOURCES_ACTIONS: ActionDef[] = [
         webRoute: WEB_ROUTE_SCHEMA,
         profiles: LOGIN_PROFILES_SCHEMA,
         loginStrategy: LOGIN_STRATEGY_SCHEMA,
+        ownPlatforms: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', required: true }, name: { type: 'string', required: true }, state: { type: 'string', required: true } } } },
         detail: { type: 'boolean' },
         notes: { type: 'array', items: { type: 'string' } },
         pendingRestart: PENDING_RESTART_SCHEMA,
@@ -196,6 +199,8 @@ export const SOURCES_ACTIONS: ActionDef[] = [
       const loginProfiles = await readLoginProfiles(ctx.browser(), 2000)
       // How the browser spreads those platforms over the profiles (optional `loginPlan`; one short call per platform).
       const loginStrategy = loginProfiles ? await readLoginStrategy(ctx.browser(), profilePlatforms(loginProfiles)) : undefined
+      // Own platforms (platforms.*): each one's login state as the last use left it.
+      const ownPlatforms = ownRuntimeOf(ctx.store).platforms.statuses()
       return {
         engines,
         ...providers ? { providers } : {},
@@ -207,6 +212,7 @@ export const SOURCES_ACTIONS: ActionDef[] = [
         ...ctx.providerState ? { webRoute: ctx.providerState() } : {},
         ...loginProfiles ? { profiles: cleanLoginProfiles(loginProfiles), detail: args.detail === true } : {},
         ...loginStrategy ? { loginStrategy } : {},
+        ...ownPlatforms.length ? { ownPlatforms } : {},
         ...problems.length ? { notes: problems } : {},
         ...restart.length ? { pendingRestart: restart } : {},
         ...ctx.overlay ? { overlay: overlayState(ctx.overlay) } : {},
@@ -215,7 +221,7 @@ export const SOURCES_ACTIONS: ActionDef[] = [
       }
     },
     render(value) {
-      const v = value as { engines: { id: string; available: boolean; state: string; reason?: string; lastError?: string }[]; providers?: ProviderReport[]; profiles?: LoginProfilesView; loginStrategy?: LoginStrategyView; detail?: boolean; notes?: string[]; pendingRestart?: PendingRestart[]; overlay?: { revision: number; keys: string[]; valid: boolean; problem?: string }; sources?: { policy: string; priority: string[]; disabled: string[]; confidence?: Record<string, number>; common?: { id: string; label: string; ready: boolean; setup?: string }[] }; cli: { id: string; available: boolean; path?: string; note?: string; installation?: string; version?: string; verification?: string }[]; browser?: { available: boolean; state: string; reason?: string; launch?: { ready: boolean; source?: string; path?: string; advice?: string } }; webRoute?: ProviderState; evidence?: { scorer: string; jevMode: string; mode?: string; decides?: string; modeNote?: string; rubrics: { id: string; version: string; overridden: boolean; hash: string }[]; diagnostics?: string[]; provider?: JudgeStatus['provider']; providers?: string[]; coverage?: JudgeStatus['coverage']; usage?: JudgeStatus['usage'] } }
+      const v = value as { engines: { id: string; available: boolean; state: string; reason?: string; lastError?: string }[]; providers?: ProviderReport[]; profiles?: LoginProfilesView; loginStrategy?: LoginStrategyView; ownPlatforms?: OwnPlatformStatus[]; detail?: boolean; notes?: string[]; pendingRestart?: PendingRestart[]; overlay?: { revision: number; keys: string[]; valid: boolean; problem?: string }; sources?: { policy: string; priority: string[]; disabled: string[]; confidence?: Record<string, number>; common?: { id: string; label: string; ready: boolean; setup?: string }[] }; cli: { id: string; available: boolean; path?: string; note?: string; installation?: string; version?: string; verification?: string }[]; browser?: { available: boolean; state: string; reason?: string; launch?: { ready: boolean; source?: string; path?: string; advice?: string } }; webRoute?: ProviderState; evidence?: { scorer: string; jevMode: string; mode?: string; decides?: string; modeNote?: string; rubrics: { id: string; version: string; overridden: boolean; hash: string }[]; diagnostics?: string[]; provider?: JudgeStatus['provider']; providers?: string[]; coverage?: JudgeStatus['coverage']; usage?: JudgeStatus['usage'] } }
       const mark = (e: { available: boolean; state: string }): string => (e.state === 'login_unverified' || e.state === 'needs_login' ? '⚠ ' : e.available ? '✅ ' : '❌ ')
       // With login profiles the login platforms of a profile are one line per profile, not one line each (`detail` brings them back).
       const grouped = v.profiles && v.profiles.profiles.length > 0
@@ -231,6 +237,7 @@ export const SOURCES_ACTIONS: ActionDef[] = [
         if (b) lines.push('    request budget ' + p.route + ': ' + [b.total && 'total ' + b.total.used + '/' + b.total.limit + ' (' + b.total.remaining + ' left)', b.daily && 'today ' + b.daily.used + '/' + b.daily.limit + ' (' + b.daily.remaining + ' left)'].filter(Boolean).join(', ') + (b.exhausted ? ' — used up: skipped, the plan falls back to other sources' : ''))
       }
       if (grouped) lines.push(...profileSummaryLines(v.profiles!, v.providers, v.loginStrategy))
+      if (v.ownPlatforms?.length) lines.push(ownPlatformsLine(v.ownPlatforms))
       for (const c of v.sources?.common ?? []) lines.push('常用 (common) source ' + c.id + ' (' + c.label + '): ' + (c.ready ? 'key found, leads the default order unless you set sources.priority / disabled or pass engines' : 'no key, not in the default chain' + (c.setup ? ' — ' + c.setup : '')))
       if (v.sources) lines.push('source strategy: policy=' + v.sources.policy + (v.sources.priority.length ? ', priority: ' + v.sources.priority.join(' > ') : '') + (v.sources.disabled.length ? ', disabled: ' + v.sources.disabled.join(', ') : '') + (v.sources.confidence ? ', confidence: ' + Object.entries(v.sources.confidence).map(([id, c]) => id + '=' + c).join(', ') : ''))
       lines.push(...(v.notes ?? []).map(n => '  ⚠ ' + n))

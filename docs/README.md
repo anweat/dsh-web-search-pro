@@ -20,6 +20,7 @@
 | [platform-login.md](./guide/platform-login.md) | 平台登录态：opencli 优先、AuthProfile 与 `browserBindings`（原 `LOGIN.md`） |
 | [browser-scripts.md](./guide/browser-scripts.md) | 浏览器脚本与自动化分层、RulePack、Recipe、UserScript、OpenCLI |
 | [custom-platforms.md](./guide/custom-platforms.md) | 自定义平台与结果选择器覆盖 |
+| [own-platforms.md](./guide/own-platforms.md) | 自有平台：要登录的公司系统 / 自建服务，说明文件、入口、限速、登录规则 |
 | [history.md](./guide/history.md) | 历史管理 |
 | [development.md](./guide/development.md) | 开发、测试、文档检查 |
 

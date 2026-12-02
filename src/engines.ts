@@ -8,6 +8,7 @@
 import type { WebSearchResult, WebSearchSource, WebRuntime } from '@deepseek-ai/dsh-web'
 import { httpGet, runCli, jsYaml, stripTags, capText, decodeRedirectUrl } from './util.ts'
 import type { BrowserService } from './browser-service.ts'
+import type { OwnRuntime } from './own/runtime.ts'
 import { browserGap, requireBrowser, type BrowserMethod } from './browser-access.ts'
 import { PLATFORM_SEARCH_SPECS, parseCookieString, type PlatformSearchSpec } from './platform-search.ts'
 import type { CustomPlatformSpec } from './config.ts'
@@ -146,6 +147,8 @@ export interface EngineDeps {
   platformRules?: Record<string, { item: string; title: string; link: string; text?: string }>
   /** User-defined custom platforms (settings.yaml `customPlatforms`). */
   customPlatforms?: Record<string, CustomPlatformSpec>
+  /** The own platforms (platforms.*) of this plugin: their store, rate gate and run-time state. */
+  own?: OwnRuntime
   /** True when this call originates from the ctx.web provider (avoid seam recursion). */
   skipSeam: boolean
 }

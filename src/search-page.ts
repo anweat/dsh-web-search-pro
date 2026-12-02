@@ -35,6 +35,8 @@ export interface SearchPageContext {
   boundProfile?: string | undefined
   /** A custom platform that carries its own `cookie`: a login was supplied, so a login wall means that cookie is no longer accepted. */
   hasCookie?: boolean
+  /** An own platform (platforms.*): its selectors live in the platform's entry, not in `customPlatforms`. */
+  own?: boolean
 }
 
 const detailOf = (res: SearchPageResult): string => (res.detail ? '（依据：' + res.detail.replace(/\s+/g, ' ').slice(0, 160) + '）' : '')
@@ -45,7 +47,7 @@ const error = (message: string, code: string, retryable: boolean, outcome: Searc
 export function sourcesOfSearchPage(res: SearchPageResult, ctx: SearchPageContext): WebSearchSource[] {
   const { label, platform } = ctx
   const detail = detailOf(res)
-  const fixSelectors = ctx.custom ? '更新 customPlatforms.' + platform + ' 里的 item / title / link 选择器' : '在 $DSH_HOME/settings.yaml 的 platformRules.' + platform + ' 里更新结果选择器（item / title / link）'
+  const fixSelectors = ctx.own ? '用 platforms.entry 更新这个入口的 item / title / link 选择器（先 read.fetch 看页面结构）' : ctx.custom ? '更新 customPlatforms.' + platform + ' 里的 item / title / link 选择器' : '在 $DSH_HOME/settings.yaml 的 platformRules.' + platform + ' 里更新结果选择器（item / title / link）'
   switch (res.state) {
     case 'ok':
       if (res.items.length) return res.items

@@ -132,6 +132,8 @@ dsh-browser 提供 `searchPage` 时，搜索页平台不再只给一个“没取
 
 不可重试的状态不会触发冷却；一条后端的验证码也不会让整个平台冷却，链上的 opencli 仍可回答。`sources.status` 把最近一次的错误原样显示为 `lastError`，所以“绑定的 AuthProfile 登录已失效”会直接出现在那里。
 
+自有平台（公司系统、自建服务）用同一种登录文件，但不走 `browserBindings`：保存时用 `save-login.mjs --url <登录页> --domains <域名>`，在平台上用 `authProfile` 绑定，见 [自有平台](./own-platforms.md)。
+
 ## 安全与合规提醒
 
 - 仅做**单次、低频**的搜索调用，不要批量爬取；遵守目标平台的服务条款与 robots.txt。

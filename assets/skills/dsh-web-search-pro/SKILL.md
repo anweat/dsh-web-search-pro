@@ -77,13 +77,13 @@ Name sources only when you have a reason:
 
 - `budget` (evidence mode): excerpt characters, default 6000, max 30000. Gaps caused by budget say so: raise it or expand.
 - `count`: max results (1-20). A page read is capped at 20000 characters; `maxChars` raises it.
-- Model scoring (when enabled) has token caps; `sources.status` shows usage (`references/judges.md`).
-- `cache.clear`, `history.delete`, `rules.upsert|remove|import`, `sources.install` and `config.*` change local state or the machine: run them only when the user asks.
-- The user asks you to reorder sources, switch one off or add a CLI as a source: `config.inspect` first, then `config.set_order` / `set_confidence` / `upsert_cli` (asks the user) with a real `reason`: `references/config.md`.
+- Model scoring has token caps: `references/judges.md`.
+- `cache.clear`, `history.delete`, `rules.upsert|remove|import`, `sources.install` and `config.*` change local state or the machine: run them only when the user asks. `platforms.*` writes follow the onboarding flow in `references/platforms.md`.
+- Reorder sources, switch one off or add a CLI source only when the user asks: `references/config.md`.
 
 ## 6. Browser hand-off
 
-Pages that need interaction, login or a rendered DOM: the dsh-browser plugin (its skill `dsh-browser`, or `browser_index`). `read.snapshot` and browser platforms work only when it is installed and ready (`sources.status` shows `browser`).
+Pages that need interaction, login or a rendered DOM: the dsh-browser plugin (its skill `dsh-browser`, or `browser_index`). `read.snapshot` and browser platforms work only when it is installed and ready (`sources.status`).
 
 ## 7. When something fails
 
@@ -96,4 +96,4 @@ Pages that need interaction, login or a rendered DOM: the dsh-browser plugin (it
 | `DEADLINE` | retry narrower, fewer engines |
 | `ACTION_FAILED` | read the message; empty or failed engines are listed in the result (`enginesTried`, `fallbackNote`) |
 
-Quota, fake-IP, cooldowns: `references/troubleshooting.md`. Judge providers, rubrics (settings): `references/judges.md`. Keyed sources, catalog: `references/sources.md`. Bad extraction: `rules.upsert`, then `read.fetch` `fresh:true`.
+Quota, fake-IP, cooldowns: `references/troubleshooting.md`. Judge providers, rubrics: `references/judges.md`. Keyed sources, catalog: `references/sources.md`. Bad extraction: `rules.upsert`, then `read.fetch` `fresh:true`. A site the user logs in to (company system, self-hosted service; `platforms.list`): `references/platforms.md`.
