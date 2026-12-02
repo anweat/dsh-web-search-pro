@@ -140,6 +140,9 @@ export declare class SearchRouter {
     /** User-defined CLI adapters (settings `cliAdapters`) this router registered as `custom-cli:<id>` platforms, with the diagnostics of the entries it ignored. */
     private readonly customCli;
     private cliAdapterDiagnostics;
+    /** Own platforms (platforms.*) this router registered: id -> what the registration shows (name, domains) + unregister. */
+    private readonly own;
+    private readonly ownRuntime;
     /** Confidence of each registered custom CLI by route id (its spec's, default 0.5), rebuilt with the registrations. */
     private customConfidence;
     /** Latest local probe per route id (read by providerStatuses for the credential dimension). */
@@ -155,10 +158,17 @@ export declare class SearchRouter {
      * with a provider already registered is not registered (a user platform never replaces a built-in source); see {@link customPlatformProblems}.
      */
     private syncCustomPlatforms;
+    /**
+     * The same for own platforms (platforms.*), read from the store: a new platform registers, an edit of its name or domains re-registers it,
+     * a removed one unregisters. An id that a built-in source or a `customPlatforms` key already owns is not registered (and is reported).
+     */
+    private syncOwnPlatforms;
     /** The same for `cliAdapters`: valid specs become `custom-cli:<id>` platforms; an invalid entry is ignored and reported. */
     private syncCustomCliAdapters;
     /** Configuration problems of the CLI adapter layer for `sources.status`: ignored `cliAdapters` entries and `platformBackends` that name nothing usable. */
     cliAdapterProblems(): string[];
+    /** Brings the registered platforms up to date with the settings and the store (actions that just wrote a platform call it before they resolve its id). */
+    syncPlatforms(): void;
     /** Custom platforms the registry could not take (key clash, bad key), for `sources.status`. */
     customPlatformProblems(): string[];
     /** Unregister what this router put into the registry (plugin unload). */

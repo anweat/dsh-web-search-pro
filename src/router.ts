@@ -19,6 +19,8 @@ import {
   type Engine, type EngineDeps, type SearchOutcome, type EngineSearchOptions, type UsageRecorder,
 } from './engines.ts'
 import { customCliAdapter, customCliProviderId, customKeyProblem, customPlatformAdapter } from './providers/platforms.ts'
+import { ownPlatformAdapter } from './own/engine.ts'
+import { ownRuntimeOf, type OwnRuntime } from './own/runtime.ts'
 import type { ChainEntryReport, ChainReport } from './cli/chain.ts'
 import { customCliPlatformIssues, isBackendId, platformBackendIssues } from './cli/chains-spec.ts'
 import { DEFAULT_CUSTOM_CONFIDENCE, resolveCliAdapters } from './cli/spec.ts'
@@ -166,6 +168,9 @@ export class SearchRouter {
   /** User-defined CLI adapters (settings `cliAdapters`) this router registered as `custom-cli:<id>` platforms, with the diagnostics of the entries it ignored. */
   private readonly customCli = new Map<string, { sig: string; off: () => void; problem?: string }>()
   private cliAdapterDiagnostics: string[] = []
+  /** Own platforms (platforms.*) this router registered: id -> what the registration shows (name, domains) + unregister. */
+  private readonly own = new Map<string, { sig: string; off: () => void; problem?: string }>()
+  private readonly ownRuntime: OwnRuntime
   /** Confidence of each registered custom CLI by route id (its spec's, default 0.5), rebuilt with the registrations. */
   private customConfidence = new Map<string, number>()
   /** Latest local probe per route id (read by providerStatuses for the credential dimension). */
@@ -183,6 +188,7 @@ export class SearchRouter {
     readonly registry: ProviderRegistry = defaultProviderRegistry,
   ) {
     this.getBrowser = toBrowserGetter(browser)
+    this.ownRuntime = ownRuntimeOf(store)
     this.backends = new BackendRegistry({ cooldownMs: 30_000 })
     this.syncBackends()
   }
@@ -213,6 +219,24 @@ export class SearchRouter {
       try { this.custom.set(key, { sig, off: this.registry.register(customPlatformAdapter(key, specs[key]!)) }) } catch (error) { this.custom.set(key, { sig, off: () => {}, problem: 'custom platform "' + key + '" was not registered: ' + (error instanceof Error ? error.message : String(error)) }) }
     }
     this.syncCustomCliAdapters()
+    this.syncOwnPlatforms()
+  }
+
+  /**
+   * The same for own platforms (platforms.*), read from the store: a new platform registers, an edit of its name or domains re-registers it,
+   * a removed one unregisters. An id that a built-in source or a `customPlatforms` key already owns is not registered (and is reported).
+   */
+  private syncOwnPlatforms(): void {
+    const next = new Map(this.ownRuntime.platforms.list().map(record => [record.platform.id, record.platform] as const))
+    for (const [id, entry] of [...this.own]) {
+      const platform = next.get(id)
+      if (!platform || JSON.stringify([platform.name, platform.domains]) !== entry.sig) { entry.off(); this.own.delete(id); if (!platform) this.ownRuntime.gate.forget(id) }
+    }
+    for (const [id, platform] of next) {
+      if (this.own.has(id)) continue
+      const sig = JSON.stringify([platform.name, platform.domains])
+      try { this.own.set(id, { sig, off: this.registry.register(ownPlatformAdapter(platform)) }) } catch (error) { this.own.set(id, { sig, off: () => {}, problem: 'own platform "' + id + '" was not registered: ' + (error instanceof Error ? error.message : String(error)) }) }
+    }
   }
 
   /** The same for `cliAdapters`: valid specs become `custom-cli:<id>` platforms; an invalid entry is ignored and reported. */
@@ -235,16 +259,23 @@ export class SearchRouter {
     return [...this.cliAdapterDiagnostics, ...[...this.customCli.values()].flatMap(entry => (entry.problem ? [entry.problem] : [])), ...customCliPlatformIssues(cfg.cliAdapters), ...platformBackendIssues(cfg.platformBackends, cfg.cliAdapters)]
   }
 
+  /** Brings the registered platforms up to date with the settings and the store (actions that just wrote a platform call it before they resolve its id). */
+  syncPlatforms(): void {
+    this.syncBackends()
+  }
+
   /** Custom platforms the registry could not take (key clash, bad key), for `sources.status`. */
   customPlatformProblems(): string[] {
     this.syncCustomPlatforms()
-    return [...this.custom.values()].flatMap(entry => (entry.problem ? [entry.problem] : []))
+    return [...this.custom.values(), ...this.own.values()].flatMap(entry => (entry.problem ? [entry.problem] : []))
   }
 
   /** Unregister what this router put into the registry (plugin unload). */
   dispose(): void {
     for (const entry of this.custom.values()) entry.off()
     this.custom.clear()
+    for (const entry of this.own.values()) entry.off()
+    this.own.clear()
     for (const entry of this.customCli.values()) entry.off()
     this.customCli.clear()
   }
@@ -562,6 +593,7 @@ export class SearchRouter {
       ...browser !== undefined ? { browser } : {},
       ...cfg.platformRules !== undefined ? { platformRules: cfg.platformRules } : {},
       ...cfg.customPlatforms !== undefined ? { customPlatforms: cfg.customPlatforms } : {},
+      own: this.ownRuntime,
       skipSeam,
     }
   }
@@ -604,6 +636,7 @@ export class SearchRouter {
       ...browser !== undefined ? { browser } : {},
       ...cfg.platformRules !== undefined ? { platformRules: cfg.platformRules } : {},
       ...cfg.customPlatforms !== undefined ? { customPlatforms: cfg.customPlatforms } : {},
+      own: this.ownRuntime,
       skipSeam,
     }
   }
@@ -741,7 +774,10 @@ export class SearchRouter {
       const last = this.outcomes.get(route)
       const cooling = diag?.state === 'cooldown'
       const health = cooling ? 'cooldown' as const : last ? (last.ok ? 'ready' as const : 'error' as const) : 'unknown' as const
-      const credential = last?.code === 'ENGINE_AUTH' ? 'rejected' as const : local.credential
+      // An own platform whose login file stopped working (this process saw it, or the stored state of an earlier run says so) is `needs_login`
+      // like a platform chain whose login is missing, so the top line of `sources.status` is a warning and not a tick.
+      const ownNeedsLogin = this.own.has(route) && !cooling && (last ? last.code === 'ENGINE_AUTH' : this.ownRuntime.platforms.state(route).login?.state === 'needs_login')
+      const credential = last?.code === 'ENGINE_AUTH' || ownNeedsLogin ? 'rejected' as const : local.credential
       const reason = !available ? (diag?.reason ?? local.reason) : undefined
       let chain: (ChainEntryReport & { confidence: number })[] | undefined
       let chainReport: ChainReport | undefined
@@ -758,7 +794,7 @@ export class SearchRouter {
         ...this.requestBudgetOf(route) ? { budget: this.requestBudgetOf(route)! } : {},
         readiness: {
           available,
-          ...chainReport ? { state: chainReport.state } : {},
+          ...chainReport ? { state: chainReport.state } : ownNeedsLogin ? { state: 'needs_login' as const } : {},
           ...local.installation ? { installation: local.installation } : {},
           ...credential ? { credential } : {},
           health,
@@ -779,6 +815,8 @@ export class SearchRouter {
     const cfg = this.dynamic()
     this.syncBackends()
     const platform = opts.platform ? this.resolvePlatform(opts.platform, opts.query) : undefined
+    // An own platform is a live system whose entries are edited as it is learned: its answers are never replayed from the cache.
+    if (platform && this.own.has(platform.id) && !this.own.get(platform.id)!.problem && !opts.fresh) opts = { ...opts, fresh: true }
     const query = platform ? platform.query : opts.query.trim()
     if (!platform && !query) throw new Error('query must be a non-empty string')
     const ids = platform ? [platform.id] : opts.engines && opts.engines.length ? this.canonicalIds(opts.engines) : await this.preferred(this.canonicalIds(cfg.engines))

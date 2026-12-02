@@ -8,3 +8,8 @@
 export declare const SAVE_LOGIN_SCRIPT: string;
 /** `node "<absolute path>"`: quoted, so it works on Windows and for paths with spaces. */
 export declare const SAVE_LOGIN_COMMAND: string;
+/**
+ * A save-login command dsh-browser composed for an own platform's login file, made runnable from any directory: its leading `node scripts/save-login.mjs`
+ * (relative to the plugin package) becomes this package's absolute `SAVE_LOGIN_COMMAND`. Any other text is left alone.
+ */
+export declare function absoluteSaveLoginCommand(command: string): string;

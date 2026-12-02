@@ -11,6 +11,7 @@ import { NoBackendError } from '../backend-registry.ts'
 import { PlatformFailedError, SourceUnavailableError } from '../providers/unavailable.ts'
 import { DeepSeekFetchError } from '../providers/deepseek.ts'
 import { loadCatalog } from '../catalog/load.ts'
+import { PlatformNeedsDirectionError } from '../own/model.ts'
 
 export const DEFAULT_ERROR_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   INVALID_ARGS: 'Fix the arguments to match the schema and call again.',
@@ -56,6 +57,7 @@ export function mapError(error: unknown, opts: { signal?: AbortSignal } = {}): A
   if (error instanceof ActionArgError) return { code: 'INVALID_ARGS', message: error.message, ...error.hint ? { hint: error.hint } : {} }
   if (error instanceof ActionNotFoundError) return { code: 'NOT_FOUND', message: error.message, hint: error.hint ?? hintFor('NOT_FOUND')! }
   if (error instanceof ActionUnavailableError) return { code: 'CAPABILITY_UNAVAILABLE', message: error.message, hint: error.hint ?? hintFor('CAPABILITY_UNAVAILABLE')! }
+  if (error instanceof PlatformNeedsDirectionError) return { code: 'PLATFORM_NEEDS_DIRECTION', message: error.message, hint: error.hint }
   if (error instanceof ActionConflictError) return { code: 'ACTION_FAILED', message: error.message, hint: error.hint ?? 'The stored state changed since you read it; read it again and decide again.' }
   const message = messageOf(error)
   const name = error instanceof Error ? error.name : ''

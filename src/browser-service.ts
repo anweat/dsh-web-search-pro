@@ -12,6 +12,17 @@ import type { SearchPageOutcome } from './engine-error.ts'
 export type SearchPageState = SearchPageOutcome
 
 type SearchResultsArgs = Parameters<DshBrowserService['searchResults']>
+type RenderArgs = Parameters<DshBrowserService['render']>
+type SnapshotArgs = Parameters<DshBrowserService['snapshot']>
+
+/**
+ * `pacedBy: 'caller'` (own platforms): the caller's own rate governs the host, so the browser neither retries 429 / 5xx nor delays per host.
+ * The browser honours it only with an `authProfile` whose `allowedDomains` cover the URL; an older browser ignores it.
+ */
+export interface PacedBy { pacedBy?: 'caller' }
+
+/** `status` is the HTTP status of the main document, when the browser reports it (newer dsh-browser). */
+export type RenderedPage = Awaited<ReturnType<DshBrowserService['render']>> & { status?: number }
 
 /** The rows of a search page: the same shape `searchResults` returns. */
 export type SearchPageItem = Awaited<ReturnType<DshBrowserService['searchResults']>>[number]
@@ -36,10 +47,10 @@ export interface SearchPageResult {
  * A service that has it is asked for a verdict; one that has not is driven through `searchResults` exactly as before.
  */
 export interface SearchPageMethod {
-  searchPage?(url: SearchResultsArgs[0], spec: SearchResultsArgs[1], opts?: NonNullable<SearchResultsArgs[2]> & { timeoutMs?: number }): Promise<SearchPageResult>
+  searchPage?(url: SearchResultsArgs[0], spec: SearchResultsArgs[1], opts?: NonNullable<SearchResultsArgs[2]> & { timeoutMs?: number } & PacedBy): Promise<SearchPageResult>
 }
 
-export type LoginAction = 'search'
+export type LoginAction = 'search' | 'read'
 export type LoginState = 'ready' | 'needs_login' | 'unverified' | 'blocked' | 'unknown'
 export type LoginOutcome = 'ok' | 'needs_login' | 'empty_unconfirmed' | 'blocked' | 'rate_limited' | 'profile_disconnected' | 'error'
 
@@ -92,15 +103,33 @@ export interface LoginHelp {
   registerUrl?: string
   canOpenLogin: boolean
   muted: boolean
+  /** Own platforms (`profile: 'auth:<AuthProfile>'`): the command that saves the login file again (relative `node scripts/save-login.mjs ...`; wsp makes it absolute). `canOpenLogin` is false for them. */
+  auth?: boolean
+  saveLoginCommand?: string
 }
 
 export interface LoginHelpMethods {
   /** A quick cookie check of the profile's login (no site page is opened); never throws. */
   loginProbe?(input: { profile: string; platform: string; signal?: AbortSignal }): Promise<{ result: LoginProbeResult; message?: string }>
-  loginHelp?(input: { profile?: string; platform: string }): LoginHelp
+  /** `loginUrl` and `domains` are passed for an own platform (`profile: 'auth:<AuthProfile>'`), which the browser does not know by itself. */
+  loginHelp?(input: { profile?: string; platform: string; loginUrl?: string; domains?: string[] }): LoginHelp
+}
+
+/**
+ * What dsh-browser says about an AuthProfile (login file) without giving anything of it away: its id, the domains it may be used on and
+ * whether the file exists. Optional like the methods above: without it a platform cannot be bound to a login file.
+ */
+export interface AuthProfileView { id: string; allowedDomains: string[]; hasStorageState: boolean }
+
+export interface AuthProfileMethods {
+  authProfileView?(id: string): AuthProfileView | undefined
 }
 
 export type BrowserService = Pick<
   DshBrowserService,
-  'render' | 'snapshot' | 'searchResults' | 'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'
-> & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods & LoginHelpMethods
+  'opencli' | 'close' | 'observe' | 'listTargets' | 'sessionState'
+> & {
+  snapshot(url: SnapshotArgs[0], rules: SnapshotArgs[1], opts: SnapshotArgs[2] & PacedBy): ReturnType<DshBrowserService['snapshot']>
+  render(url: RenderArgs[0], rules: RenderArgs[1], opts?: NonNullable<RenderArgs[2]> & PacedBy): Promise<RenderedPage>
+  searchResults(url: SearchResultsArgs[0], spec: SearchResultsArgs[1], opts?: NonNullable<SearchResultsArgs[2]> & PacedBy): ReturnType<DshBrowserService['searchResults']>
+} & SearchPageMethod & LoginProfileMethods & LoginStrategyMethods & LoginHelpMethods & AuthProfileMethods

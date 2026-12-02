@@ -23,6 +23,10 @@ export interface LoginSuggestion {
     loginUrl?: string;
     registerUrl?: string;
     canOpenLogin: boolean;
+    /** An own platform (platforms.*): its login is a file the user saves with `save-login.mjs --url`, never a Chrome profile. `name` is what the line calls it. */
+    own?: boolean;
+    name?: string;
+    saveLoginCommand?: string;
 }
 export declare class EngineError extends Error {
     readonly code: string;

@@ -402,6 +402,8 @@ export function suggestionsOfError(error: unknown): LoginSuggestion[] {
 }
 
 function segmentOf(s: LoginSuggestion, name: string): string {
+  // An own platform: the login is a file the user saves again; there is no Chrome profile and no button to open a login page.
+  if (s.own) return '登录文件已失效。' + (s.loginUrl ? '登录页 ' + s.loginUrl + (s.saveLoginCommand ? '；' : '。') : '') + (s.saveLoginCommand ? '重新保存登录文件：' + s.saveLoginCommand : '')
   const where = 'Chrome profile「' + (s.profileLabel ?? s.profile ?? '') + '」'
   if (s.reason === 'not_connected') return '建议打开 ' + where + '并启用 OpenCLI 扩展（' + name + '在这个 profile 里）。'
   const domain = SITE_DOMAIN[s.platform] ?? s.platform
@@ -415,7 +417,7 @@ export function suggestionLines(suggestions: readonly LoginSuggestion[]): string
   const byPlatform = new Map<string, LoginSuggestion[]>()
   for (const s of suggestions) byPlatform.set(s.platform, [...byPlatform.get(s.platform) ?? [], s])
   return [...byPlatform].map(([platform, items]) => {
-    const name = PLATFORM_NAME[platform] ?? platform
+    const name = items.find(s => s.name)?.name ?? PLATFORM_NAME[platform] ?? platform
     const button = items.some(s => s.reason === 'needs_login' && s.canOpenLogin) ? ' 也可以在 dsh-browser 设置卡片的「OpenCLI 登录 profile」里点「打开登录页」。' : ''
     return '建议登录：' + name + ' — ' + items.map(s => segmentOf(s, name)).join(' ') + button
   })

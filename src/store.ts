@@ -108,6 +108,9 @@ export interface EvidenceRunRow {
   createdAt: string
 }
 
+/** One stored version of an own platform document (see src/own/platforms.ts). */
+export interface PlatformVersionRow { id: string; version: number; doc: string; note: string | null; createdAt: string }
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS queries (
   id TEXT PRIMARY KEY,
@@ -149,6 +152,18 @@ CREATE TABLE IF NOT EXISTS rules (
   remove TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS platform_versions (
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  doc TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (id, version)
+);
+CREATE TABLE IF NOT EXISTS platform_state (
+  id TEXT PRIMARY KEY,
+  state TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS evidence_runs (
   id TEXT PRIMARY KEY,
@@ -798,5 +813,54 @@ export class Store {
 
   removeRule(hostname: string): boolean {
     return this.write('removeRule', false, () => this.db.prepare('DELETE FROM rules WHERE hostname = ?').run(hostname.toLowerCase()).changes > 0)
+  }
+
+  // ── own platforms (platforms.*): one document per platform, every write a new version ──
+
+  /** The newest version of every own platform, by id. */
+  platformsLatest(): PlatformVersionRow[] {
+    return this.read([], () => this.db.prepare(
+      `SELECT p.id, p.version, p.doc, p.note, p.created_at AS createdAt FROM platform_versions p
+       JOIN (SELECT id, MAX(version) AS v FROM platform_versions GROUP BY id) m ON m.id = p.id AND m.v = p.version ORDER BY p.id ASC`,
+    ).all() as unknown as PlatformVersionRow[])
+  }
+
+  /** One version of an own platform (the newest when `version` is omitted). */
+  platformVersion(id: string, version?: number): PlatformVersionRow | undefined {
+    return this.read(undefined, () => (version === undefined
+      ? this.db.prepare('SELECT id, version, doc, note, created_at AS createdAt FROM platform_versions WHERE id = ? ORDER BY version DESC LIMIT 1').get(id)
+      : this.db.prepare('SELECT id, version, doc, note, created_at AS createdAt FROM platform_versions WHERE id = ? AND version = ?').get(id, version)) as unknown as PlatformVersionRow | undefined)
+  }
+
+  /** The versions kept for one platform, newest first (without the documents). */
+  platformHistory(id: string, limit = 20): Omit<PlatformVersionRow, 'doc'>[] {
+    return this.read([], () => this.db.prepare('SELECT id, version, note, created_at AS createdAt FROM platform_versions WHERE id = ? ORDER BY version DESC LIMIT ?').all(id, limit) as unknown as Omit<PlatformVersionRow, 'doc'>[])
+  }
+
+  /** Stores `doc` as the next version of `id` and returns its number. Only the newest `keep` versions stay. */
+  platformAppend(id: string, doc: string, note: string | undefined, keep = 50): number {
+    return this.write('platformAppend', 0, () => this.transaction(() => {
+      const last = (this.db.prepare('SELECT MAX(version) AS v FROM platform_versions WHERE id = ?').get(id) as { v: number | null }).v ?? 0
+      const version = last + 1
+      this.db.prepare('INSERT INTO platform_versions (id, version, doc, note, created_at) VALUES (?, ?, ?, ?, ?)').run(id, version, doc, note ?? null, new Date().toISOString())
+      this.db.prepare('DELETE FROM platform_versions WHERE id = ? AND version <= ?').run(id, version - keep)
+      return version
+    }))
+  }
+
+  /** Removes an own platform with its history and run-time state. */
+  platformDelete(id: string): boolean {
+    return this.write('platformDelete', false, () => this.transaction(() => {
+      this.db.prepare('DELETE FROM platform_state WHERE id = ?').run(id)
+      return this.db.prepare('DELETE FROM platform_versions WHERE id = ?').run(id).changes > 0
+    }))
+  }
+
+  platformStateGet(id: string): string | undefined {
+    return this.read(undefined, () => (this.db.prepare('SELECT state FROM platform_state WHERE id = ?').get(id) as { state: string } | undefined)?.state)
+  }
+
+  platformStateSet(id: string, state: string): void {
+    this.write('platformStateSet', undefined, () => { this.db.prepare('INSERT INTO platform_state (id, state) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state').run(id, state) })
   }
 }

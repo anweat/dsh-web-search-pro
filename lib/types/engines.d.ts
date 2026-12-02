@@ -7,6 +7,7 @@
 import type { WebSearchSource, WebRuntime } from '@deepseek-ai/dsh-web';
 import { runCli } from './util.ts';
 import type { BrowserService } from './browser-service.ts';
+import type { OwnRuntime } from './own/runtime.ts';
 import { type BrowserMethod } from './browser-access.ts';
 import type { CustomPlatformSpec } from './config.ts';
 import { type ExaSearchRequest } from './exa-client.ts';
@@ -153,6 +154,8 @@ export interface EngineDeps {
     }>;
     /** User-defined custom platforms (settings.yaml `customPlatforms`). */
     customPlatforms?: Record<string, CustomPlatformSpec>;
+    /** The own platforms (platforms.*) of this plugin: their store, rate gate and run-time state. */
+    own?: OwnRuntime;
     /** True when this call originates from the ctx.web provider (avoid seam recursion). */
     skipSeam: boolean;
 }

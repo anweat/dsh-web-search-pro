@@ -4,7 +4,9 @@
  */
 
 import { requireBrowser } from '../browser-access.ts'
-import { mergedRules } from '../fetch.ts'
+import { classifyPage, mergedRules } from '../fetch.ts'
+import { ownRuntimeOf } from '../own/runtime.ts'
+import { snapshotOwn } from '../own/run.ts'
 import { capText } from '../util.ts'
 import { ActionArgError, type ActionDef } from './types.ts'
 import { DEFAULT_FETCH_CHARS, fairShareLimit } from './format.ts'
@@ -178,16 +180,17 @@ export const READ_ACTIONS: ActionDef[] = [
     async execute(args, ctx) {
       const browser = requireBrowser(ctx.browser(), 'snapshot', 'read.snapshot')
       const rules = mergedRules(ctx.store)
-      const shot = await browser.snapshot(args.url, rules, {
-        signal: ctx.signal,
-        outDir: ctx.config.playwright.snapshotDir,
-        screenshot: args.screenshot ?? true,
-      })
+      // A page of an own platform takes the platform's login file (read.snapshot has no authProfile argument of its own), its rate and its judgement.
+      const runtime = ownRuntimeOf(ctx.store)
+      const own = runtime.platforms.forUrl(args.url)?.platform
+      const snapshot = (extra: { authProfile?: string; pacedBy?: 'caller' }) => browser.snapshot(args.url, rules, { signal: ctx.signal, outDir: ctx.config.playwright.snapshotDir, screenshot: args.screenshot ?? true, ...extra })
+      const taken = own ? await snapshotOwn({ runtime, browser }, own, args.url, ctx.signal, text => classifyPage(text) === 'login_wall', snapshot) : await snapshot({})
+      const { note, ...shot } = taken as typeof taken & { note?: string }
       const out: { url: string; title?: string; text: string; screenshotPath?: string; htmlPath?: string } = {
         url: args.url,
         ...shot.title ? { title: shot.title } : {},
         // Same exit budget as read.fetch; the full text is stored (read.fetch offset reads on from it).
-        text: capText(shot.text, ctx.outputCap()),
+        text: capText(note ? note + '\n\n' + shot.text : shot.text, ctx.outputCap()),
         htmlPath: shot.htmlPath,
       }
       if (args.screenshot !== false && shot.screenshotPath) out.screenshotPath = shot.screenshotPath

@@ -30,19 +30,56 @@ export function homeOf(env = process.env) {
   return env.HOME || env.USERPROFILE || os.homedir()
 }
 
+/** The usage line, for `--help` and for the argument errors. */
+export const USAGE = 'node scripts/save-login.mjs [platform] [output.json] [--force]\nnode scripts/save-login.mjs --url <登录页> --domains <域名1,域名2> [output.json] [--force]'
+
+const DOMAIN_PATTERN = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
+
+/** A comma list of domains as an array (lower case, no leading dot, no repeats); `{ error }` for an empty list or an entry that is no host name. */
+export function parseDomains(value) {
+  const list = [...new Set(String(value ?? '').split(',').map(d => d.trim().toLowerCase().replace(/^\./, '')).filter(Boolean))]
+  if (!list.length) return { error: '--domains 要给出至少一个域名，例如 --domains wiki.corp,sso.corp' }
+  const bad = list.find(d => !DOMAIN_PATTERN.test(d))
+  if (bad) return { error: '--domains 里的「' + bad + '」不是域名（只写主机名，不带 http:// 和路径）' }
+  return { domains: list }
+}
+
 /**
- * `[platform] [output.json] [--force]`. The output path is optional: an explicit one wins over the default place.
- * Returns `{ error }` for an unknown flag or too many arguments.
+ * `[platform] [output.json] [--force]`, or `--url <login page> --domains <d1,d2> [output.json] [--force]` for an own platform
+ * (platforms.*): then there is no platform, the page to open is the URL, and only the cookies and storage of those domains are saved.
+ * The output path is optional: an explicit one wins over the default place.
+ * Returns `{ error }` for an unknown flag, a flag without its value, `--url` without `--domains` (or the reverse), or too many arguments.
  */
 export function parseArgs(argv) {
   const positional = []
   let force = false
   let help = false
-  for (const arg of argv) {
+  let url
+  let domains
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    const flag = /^--(url|domains)(?:=(.*))?$/.exec(arg)
     if (arg === '--force') force = true
     else if (arg === '--help' || arg === '-h') help = true
-    else if (arg.startsWith('--')) return { error: '未知参数 ' + arg + '（可用: --force, --help）' }
+    else if (flag) {
+      const value = flag[2] !== undefined ? flag[2] : argv[++i]
+      if (value === undefined || value === '' || (flag[2] === undefined && value.startsWith('--'))) return { error: '--' + flag[1] + ' 后面要跟一个值' }
+      if (flag[1] === 'url') url = value
+      else domains = value
+    }
+    else if (arg.startsWith('--')) return { error: '未知参数 ' + arg + '（可用: --force, --url, --domains, --help）' }
     else positional.push(arg)
+  }
+  if (url !== undefined || domains !== undefined) {
+    if (url === undefined) return { error: '--domains 要和 --url 一起用：node scripts/save-login.mjs --url <登录页> --domains <域名1,域名2> [output.json]' }
+    if (domains === undefined) return { error: '--url 要和 --domains 一起用：只保存这些域名的登录态，不会把整个浏览器的 cookie 都存下来' }
+    let page
+    try { page = new URL(url) } catch { return { error: '--url 不是有效的网址：' + url } }
+    if (page.protocol !== 'https:' && page.protocol !== 'http:') return { error: '--url 只能是 http 或 https 网址：' + url }
+    const parsed = parseDomains(domains)
+    if (parsed.error) return { error: parsed.error }
+    if (positional.length > 1) return { error: '参数太多：node scripts/save-login.mjs --url <登录页> --domains <域名1,域名2> [output.json] [--force]' }
+    return { which: undefined, out: positional[0], force, help, custom: { url: page.href, domains: parsed.domains } }
   }
   if (positional.length > 2) return { error: '参数太多：node scripts/save-login.mjs [platform] [output.json] [--force]' }
   return { which: positional[0] || 'all', out: positional[1], force, help }
@@ -107,6 +144,11 @@ export function mergeStorageState(existing, fresh, domains) {
 export function withoutSites(fresh, domains) {
   if (!domains.length) return fresh
   return { ...fresh, cookies: (fresh.cookies ?? []).filter(c => !belongsTo(c?.domain, domains)), origins: (fresh.origins ?? []).filter(o => !belongsTo(hostOfOrigin(o?.origin), domains)) }
+}
+
+/** A fresh state reduced to the cookies and storage of `domains` (an own platform: nothing else of the browser is saved). */
+export function onlyDomains(fresh, domains) {
+  return { ...fresh, cookies: (fresh?.cookies ?? []).filter(c => belongsTo(c?.domain, domains)), origins: (fresh?.origins ?? []).filter(o => belongsTo(hostOfOrigin(o?.origin), domains)) }
 }
 
 /** A file mode (`0o600`) on platforms that have modes; Windows ACLs ignore it. */

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 // @ts-expect-error a plain .mjs module without declarations
-import { belongsTo, defaultAuthDir, gitWorkTreeOf, mergeStorageState, parseArgs, resolveOutput, saveLoginState, SITES, supportsIndexedDb, withoutSites } from '../scripts/lib/login-state.mjs'
+import { belongsTo, defaultAuthDir, gitWorkTreeOf, mergeStorageState, onlyDomains, parseArgs, resolveOutput, saveLoginState, SITES, supportsIndexedDb, withoutSites } from '../scripts/lib/login-state.mjs'
 import { posix } from './cli-helpers.ts'
 
 const cookie = (name: string, domain: string, value = 'v', p = '/') => ({ name, value, domain, path: p, expires: -1, httpOnly: false, secure: true, sameSite: 'Lax' })
@@ -200,4 +200,51 @@ test('the script itself refuses before any browser is started: inside a git work
     assert.match((await run(['--nope'], repo)).stderr, /未知参数 --nope/)
     assert.match((await run(['--help'], repo)).stdout, /node scripts\/save-login\.mjs \[platform\] \[output\.json\] \[--force\]/)
   } finally { fs.rmSync(repo, { recursive: true, force: true }) }
+})
+
+// ── own platforms (platforms.*): --url and --domains ───────────────────────────────
+
+test('arguments for an own platform: --url with --domains, an optional output, both spellings of a flag; nothing else is accepted', () => {
+  assert.deepEqual(parseArgs(['--url', 'http://wiki.corp/login', '--domains', 'wiki.corp,SSO.corp']), { which: undefined, out: undefined, force: false, help: false, custom: { url: 'http://wiki.corp/login', domains: ['wiki.corp', 'sso.corp'] } })
+  assert.deepEqual(parseArgs(['--domains=.wiki.corp', '--url=https://wiki.corp/a?b=1', 'out.json', '--force']), { which: undefined, out: 'out.json', force: true, help: false, custom: { url: 'https://wiki.corp/a?b=1', domains: ['wiki.corp'] } })
+  assert.match(parseArgs(['--url', 'http://wiki.corp/login']).error, /--url 要和 --domains 一起用/)
+  assert.match(parseArgs(['--domains', 'wiki.corp']).error, /--domains 要和 --url 一起用/)
+  assert.match(parseArgs(['--url']).error, /--url 后面要跟一个值/)
+  assert.match(parseArgs(['--url', '--domains', 'a']).error, /--url 后面要跟一个值/)
+  assert.match(parseArgs(['--url', 'not a url', '--domains', 'a.corp']).error, /不是有效的网址/)
+  assert.match(parseArgs(['--url', 'file:///etc/passwd', '--domains', 'a.corp']).error, /只能是 http 或 https/)
+  assert.match(parseArgs(['--url', 'http://a.corp/', '--domains', ' , ']).error, /至少一个域名/)
+  assert.match(parseArgs(['--url', 'http://a.corp/', '--domains', 'http://a.corp/x']).error, /不是域名/)
+  assert.match(parseArgs(['--url', 'http://a.corp/', '--domains', 'a.corp', 'x.json', 'y.json']).error, /参数太多/)
+  assert.equal(parseArgs(['zhihu', '--bogus']).error?.includes('未知参数 --bogus'), true)
+  assert.deepEqual(parseArgs(['zhihu', 'a.json']), { which: 'zhihu', out: 'a.json', force: false, help: false }, 'the platform form is unchanged and has no `custom`')
+})
+
+test('onlyDomains keeps the cookies and origins of the declared domains and nothing of the rest of the browser', () => {
+  const fresh = {
+    cookies: [cookie('sid', 'wiki.corp'), cookie('sso', '.sso.corp'), cookie('track', '.ads.example'), cookie('o', 'notwiki.corp'), cookie('ip', '10.0.0.5')],
+    origins: [origin('http://wiki.corp'), origin('https://sso.corp'), origin('https://ads.example'), origin('http://10.0.0.5:8080')],
+    extra: 'kept',
+  }
+  const kept = onlyDomains(fresh, ['wiki.corp', 'sso.corp', '10.0.0.5'])
+  assert.deepEqual(kept.cookies.map((c: any) => c.name), ['sid', 'sso', 'ip'])
+  assert.deepEqual(kept.origins.map((o: any) => o.origin), ['http://wiki.corp', 'https://sso.corp', 'http://10.0.0.5:8080'])
+  assert.equal(kept.extra, 'kept')
+  assert.deepEqual(onlyDomains({}, ['wiki.corp']), { cookies: [], origins: [] })
+})
+
+test('an own-platform login is merged like a platform login: only its domains are replaced; the safety is the same (0600, .bak)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wsp-own-login-'))
+  try {
+    const file = path.join(dir, 'corp-wiki.json')
+    const first = onlyDomains({ cookies: [cookie('sid', 'wiki.corp', 'old'), cookie('other', '.ads.example')], origins: [] }, ['wiki.corp'])
+    saveLoginState({ file, fresh: first, domains: ['wiki.corp'], ownDir: false })
+    const second = onlyDomains({ cookies: [cookie('sid', 'wiki.corp', 'new'), cookie('sso', '.sso.corp')], origins: [] }, ['wiki.corp', 'sso.corp'])
+    const saved = saveLoginState({ file, fresh: second, domains: ['wiki.corp', 'sso.corp'], ownDir: false })
+    assert.equal(saved.note, 'merged')
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+    assert.deepEqual(state.cookies.map((c: any) => [c.name, c.value]).sort(), [['sid', 'new'], ['sso', 'v']])
+    if (posix) assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+    assert.ok(fs.existsSync(file + '.bak'))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

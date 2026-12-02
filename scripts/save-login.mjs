@@ -5,6 +5,8 @@
  *   node scripts/save-login.mjs [platform] [output.json] [--force]
  *   例：node scripts/save-login.mjs zhihu
  *   例：node scripts/save-login.mjs all          # 依次登录所有平台
+ *   自有平台：node scripts/save-login.mjs --url <登录页> --domains <域名1,域名2> [output.json] [--force]
+ *     打开这个网址，等你登录后按回车，只保存这些域名的 cookie / origin（合并规则同上）；output 用 dsh-browser 里那份 AuthProfile 的 storageStatePath。
  *
  * 默认输出：<DSH_HOME 或 ~/.dsh>/data/browser/auth/login-state.json（dsh-browser 的 auth 目录，目录 0700、文件 0600）。
  * 显式给出 output.json 时以它为准。输出位置在 git 工作区里会被拒绝（登录态等于账号权限，不能进仓库），确实要写加 --force。
@@ -19,7 +21,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import readline from 'node:readline'
 import {
-  gitWorkTreeOf, parseArgs, resolveOutput, saveLoginState, SITES, supportsIndexedDb, withoutSites,
+  gitWorkTreeOf, onlyDomains, parseArgs, resolveOutput, saveLoginState, SITES, supportsIndexedDb, USAGE, withoutSites,
 } from './lib/login-state.mjs'
 
 
@@ -62,9 +64,11 @@ function waitForEnter(question) {
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.error) { console.error(args.error); process.exit(1) }
-  if (args.help) { console.log('node scripts/save-login.mjs [platform] [output.json] [--force]\n平台: all, ' + Object.keys(SITES).join(', ')); return }
-  const platforms = args.which === 'all' ? Object.keys(SITES) : [args.which]
-  const unknown = platforms.find(p => !SITES[p])
+  if (args.help) { console.log(USAGE + '\n平台: all, ' + Object.keys(SITES).join(', ')); return }
+  // An own platform is one entry of its own: the page to open and the domains to keep. A platform is looked up in SITES.
+  const sites = args.custom ? { [args.custom.url]: { page: args.custom.url, domains: args.custom.domains } } : SITES
+  const platforms = args.custom ? [args.custom.url] : args.which === 'all' ? Object.keys(SITES) : [args.which]
+  const unknown = platforms.find(p => !sites[p])
   if (unknown) { console.error('未知平台 ' + unknown + '，可选: ' + Object.keys(SITES).join(', ')); process.exit(1) }
 
   const target = resolveOutput(args.out)
@@ -84,21 +88,25 @@ async function main() {
   const done = []
   for (const p of platforms) {
     const page = await context.newPage()
-    await page.goto(SITES[p].page, { waitUntil: 'domcontentloaded', timeout: 60000 })
-    console.log('请在浏览器里完成「' + p + '」登录，登录成功后回到终端……')
+    await page.goto(sites[p].page, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    console.log('请在浏览器里完成「' + (args.custom ? sites[p].page : p) + '」登录，登录成功后回到终端……')
     if (await waitForEnter('登录好了按回车；不登录这个平台就输入 s 再按回车：') !== 's') done.push(p)
     await page.close()
   }
   if (!done.length) { console.log('没有登录任何平台，没有写文件。'); await browser.close(); return }
-  const skipped = platforms.filter(p => !done.includes(p)).flatMap(p => SITES[p].domains)
+  const skipped = platforms.filter(p => !done.includes(p)).flatMap(p => sites[p].domains)
   // IndexedDB holds the login of some sites; only Playwright 1.51+ can export it.
-  const fresh = withoutSites(await context.storageState(supportsIndexedDb(version) ? { indexedDB: true } : undefined), skipped)
-  const saved = saveLoginState({ file: target.file, fresh, domains: done.flatMap(p => SITES[p].domains), ownDir: !target.explicit })
+  const state = await context.storageState(supportsIndexedDb(version) ? { indexedDB: true } : undefined)
+  // An own platform keeps only the cookies and storage of the declared domains: the rest of this browser is none of the login file's business.
+  const fresh = args.custom ? onlyDomains(state, args.custom.domains) : withoutSites(state, skipped)
+  const saved = saveLoginState({ file: target.file, fresh, domains: done.flatMap(p => sites[p].domains), ownDir: !target.explicit })
   console.log('已保存登录态到 ' + saved.file + '（' + saved.note + '；' + saved.cookies + ' 个 cookie，' + saved.origins + ' 个 origin' + (supportsIndexedDb(version) ? '，含 IndexedDB' : '，当前 Playwright 不支持导出 IndexedDB') + '）')
   if (saved.backup) console.log('旧文件备份在 ' + saved.backup)
   console.log('请在 dsh-browser 的 authProfiles 中引用该绝对路径：')
   console.log('  storageStatePath: ' + saved.file)
-  console.log('并通过 web-search-pro.browserBindings 为目标平台绑定该 AuthProfile。')
+  console.log(args.custom
+    ? '自有平台不用 browserBindings：登录文件要有对应的 AuthProfile（allowedDomains 覆盖这些域名），再用 platforms.create / platforms.update 的 authProfile 绑定到平台。'
+    : '并通过 web-search-pro.browserBindings 为目标平台绑定该 AuthProfile。')
   await browser.close()
 }
 

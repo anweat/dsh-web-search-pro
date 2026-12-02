@@ -30,6 +30,8 @@ export interface SearchPageContext {
     boundProfile?: string | undefined;
     /** A custom platform that carries its own `cookie`: a login was supplied, so a login wall means that cookie is no longer accepted. */
     hasCookie?: boolean;
+    /** An own platform (platforms.*): its selectors live in the platform's entry, not in `customPlatforms`. */
+    own?: boolean;
 }
 /** The rows of a search page, or the error its state calls for. */
 export declare function sourcesOfSearchPage(res: SearchPageResult, ctx: SearchPageContext): WebSearchSource[];
