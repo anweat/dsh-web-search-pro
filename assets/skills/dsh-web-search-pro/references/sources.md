@@ -6,7 +6,7 @@
 
 Every source has a cost tier, shown by `search.recommend` and `sources.status`:
 
-- `anonymous`: no key, account or money (rate limits aside): `ddg`, `bing`, `exa` over its keyless MCP route (needs `mcporter` and an `exa` MCP server), `wikipedia`, `hackernews`, `stackexchange`, `openalex`, `semanticscholar`, `anysearch`, `github`, `arxiv`, `pubmed`, `v2ex`, `rss`, `searxng`.
+- `anonymous`: no key, account or money (rate limits aside): `ddg`, `bing`, `exa` over its keyless MCP route (needs `mcporter` and an `exa` MCP server), `wikipedia`, `hackernews`, `stackexchange`, `openalex`, `semanticscholar`, `anysearch`, `you`, `github`, `arxiv`, `pubmed`, `v2ex`, `rss`, `searxng`.
 - `free-quota`: needs a key, account or login and is free to use: `tavily` (1000 credits a month), `brave` ($5 of credits a month, a card for identity), `linkup`, `serper` (2500 queries at sign-up, once), `jina` (10M tokens per new key, once), `baidu-qianfan` (100 calls a day), `exa` with an API key ($10 a month), `github-code` (a free token), login platforms.
 - `paid`: `deepseek` ($0.75 per 1,000 successful requests), `bocha`, `metaso`, `zhipu` (no free allowance on the official pages).
 
@@ -14,7 +14,7 @@ Order of precedence for the automatic plan: (1) `engines` / `platform` in the ca
 
 ## Kinds
 
-- **Anonymous APIs** (no setup): `ddg`, `bing`, `wikipedia` (zh/en), `hackernews`, `stackexchange` (daily quota), `openalex`, `semanticscholar`, `arxiv`, `pubmed`, `github` (a token only raises the rate limit), `v2ex`, `rss`, `anysearch` (per-IP limit).
+- **Anonymous APIs** (no setup): `ddg`, `bing`, `wikipedia` (zh/en), `hackernews`, `stackexchange` (daily quota), `openalex`, `semanticscholar`, `arxiv`, `pubmed`, `github` (a token only raises the rate limit), `v2ex`, `rss`, `anysearch` (per-IP limit), `you` (You.com, keyless by default, optional `$YDC_API_KEY`; add it to `engines` or the `priority` list under `sources:`).
 - **Key-based** (inactive until a key exists; shown as `credential: missing` in `sources.status`):
 
 | id | language | key variable |

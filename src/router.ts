@@ -24,6 +24,7 @@ import { BOCHA_FALLBACK_KEY_ENV, BOCHA_KEY_ENV } from './providers/bocha.ts'
 import { OPENALEX_KEY_ENV } from './providers/openalex.ts'
 import { SEMANTICSCHOLAR_KEY_ENV } from './providers/semanticscholar.ts'
 import { ANYSEARCH_KEY_ENV } from './providers/anysearch.ts'
+import { YOUCOM_KEY_ENV } from './providers/youcom.ts'
 import { KEYED_SOURCE_ENVS } from './providers/keyed.ts'
 import { resolveBudget, UsageLedger, type RequestBudgetState, type RequestTicket } from './pipeline/ledger.ts'
 import { resolveSources, type SourceBudgetInput } from './pipeline/sources-spec.ts'
@@ -525,6 +526,7 @@ export class SearchRouter {
     const openalexApiKey = await this.resolveKey(OPENALEX_KEY_ENV)
     const semanticScholarApiKey = await this.resolveKey(SEMANTICSCHOLAR_KEY_ENV)
     const anysearchApiKey = await this.resolveKey(ANYSEARCH_KEY_ENV)
+    const youcomApiKey = await this.resolveKey(YOUCOM_KEY_ENV)
     const keyed = await this.keyedSources(cfg, (ref, literal) => this.resolveKey(ref, literal))
     const cliEnv = await this.cliEnv()
     return {
@@ -533,6 +535,7 @@ export class SearchRouter {
       ...openalexApiKey ? { openalexApiKey } : {},
       ...semanticScholarApiKey ? { semanticScholarApiKey } : {},
       ...anysearchApiKey ? { anysearchApiKey } : {},
+      ...youcomApiKey ? { youcomApiKey } : {},
       ...cfg.searxngUrl ? { searxngUrl: cfg.searxngUrl } : {},
       ...cfg.openalexMailto ? { openalexMailto: cfg.openalexMailto } : {},
       ...web !== undefined ? { web } : {},
@@ -566,6 +569,7 @@ export class SearchRouter {
     const openalexApiKey = process.env[OPENALEX_KEY_ENV]
     const semanticScholarApiKey = process.env[SEMANTICSCHOLAR_KEY_ENV]
     const anysearchApiKey = process.env[ANYSEARCH_KEY_ENV]
+    const youcomApiKey = process.env[YOUCOM_KEY_ENV]
     const keyed = this.keyedSourcesSync(cfg)
     const cliEnv = this.cliEnvSync()
     return {
@@ -574,6 +578,7 @@ export class SearchRouter {
       ...openalexApiKey ? { openalexApiKey } : {},
       ...semanticScholarApiKey ? { semanticScholarApiKey } : {},
       ...anysearchApiKey ? { anysearchApiKey } : {},
+      ...youcomApiKey ? { youcomApiKey } : {},
       ...cfg.searxngUrl ? { searxngUrl: cfg.searxngUrl } : {},
       ...cfg.openalexMailto ? { openalexMailto: cfg.openalexMailto } : {},
       ...web !== undefined ? { web } : {},
