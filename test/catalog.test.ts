@@ -38,7 +38,7 @@ test('catalog: the shipped file validates, ids are unique, and it ships in the p
 
 test('catalog: covers the built-in engines and platforms, the anonymous and paid sources, CLI tools and OpenCLI counter-examples', () => {
   for (const id of ['seam', 'exa', 'ddg', 'bing', 'jina', 'github', 'bilibili', 'youtube', 'v2ex', 'arxiv', 'pubmed', 'bocha', 'twitter', 'xiaohongshu', 'reddit', 'rss',
-    'wikipedia', 'hackernews', 'stackexchange', 'openalex', 'semanticscholar', 'parallel-mcp', 'anysearch', 'searxng',
+    'wikipedia', 'hackernews', 'stackexchange', 'openalex', 'semanticscholar', 'parallel-mcp', 'anysearch', 'you', 'searxng',
     'tavily', 'brave', 'linkup', 'serper', 'metaso', 'zhipu', 'baidu-qianfan', 'parallel', 'wx-search-cli', 'omnireach']) assert.ok(byId(id), id)
   for (const kind of ['api', 'cli', 'mcp', 'browser'] as const) assert.ok(catalog.entries.some(e => e.kind === kind), kind)
   for (const auth of ['anonymous', 'key', 'login'] as const) assert.ok(catalog.entries.some(e => e.auth === auth), auth)

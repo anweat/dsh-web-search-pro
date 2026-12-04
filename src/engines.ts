@@ -115,6 +115,8 @@ export interface EngineDeps {
   openalexApiKey?: string
   semanticScholarApiKey?: string
   anysearchApiKey?: string
+  /** Optional You.com key (`YDC_API_KEY`); raises limits. The keyless endpoint works without it. */
+  youcomApiKey?: string
   /** GitHub API token (config githubToken / $GITHUB_TOKEN / $GH_TOKEN). */
   githubToken?: string
   /**
