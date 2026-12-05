@@ -16,6 +16,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { createWebHost, type McpTool, type WebHost } from './host.ts'
 import { loadBrowser } from './browser.ts'
 import { assertOutsideDsh, dshHomes, resolvePaths, type McpPaths } from './paths.ts'
+import { credentialsService, describeKeySources, loadDshCredentials, pluginSecretNames } from './dsh-credentials.ts'
 
 export const SERVER_NAME = 'dsh-web-mcp'
 
@@ -74,7 +75,13 @@ export async function setupServer(options: SetupOptions = {}): Promise<ServerSet
     if (load.ok) { browser = load.browser; log(`browser: loaded from ${load.source}`) } else { browserReason = load.reason; log(`browser: unavailable (${load.reason})`) }
   }
 
-  const host = createWebHost({ dbPath: paths.dbPath, config: searchConfig, ...browser ? { browser } : {}, ...browserReason ? { browserReason } : {}, log })
+  // Source keys the user stored in dsh, read once into memory (never logged, never put into process.env); the
+  // environment wins, CLAUDE_WEB_DSH_CREDENTIALS=off skips it. See dsh-credentials.ts.
+  const dshKeys = loadDshCredentials({ env, names: pluginSecretNames(searchConfig) })
+  for (const line of describeKeySources(dshKeys)) log(line)
+  const credentials = dshKeys.values.size ? credentialsService(dshKeys.values) : undefined
+
+  const host = createWebHost({ dbPath: paths.dbPath, config: searchConfig, ...browser ? { browser } : {}, ...browserReason ? { browserReason } : {}, ...credentials ? { credentials } : {}, log })
   if (host.ignoredSecrets.length) log(`config: secret literals ignored (set the environment variables instead): ${host.ignoredSecrets.join(', ')}`)
 
   const server = new Server({ name: SERVER_NAME, version: options.version ?? '0.0.0' }, { capabilities: { tools: {} } })

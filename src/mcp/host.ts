@@ -39,6 +39,7 @@ import { DEFAULT_FETCH_CHARS } from '../actions/format.ts'
 import { INDEX_PARAMETERS } from '../tool-defs.ts'
 import type { ActionEnvelope, ActionServices } from '../actions/types.ts'
 import { createShimContext } from './ctx.ts'
+import type { ShimCredentials } from './dsh-credentials.ts'
 import { adminActions, isReadOnlyAction, readOnlyActions } from './access.ts'
 import { toJsonSchema, type JsonSchemaObject } from './schema.ts'
 import type { LoadedBrowser } from './browser.ts'
@@ -71,6 +72,8 @@ export interface WebHostOptions {
   browser?: LoadedBrowser
   /** Why the browser is not there (shown by web_index and sources.status-like messages). */
   browserReason?: string
+  /** Read-only view of source keys loaded from the dsh credential store (dsh-credentials.ts). */
+  credentials?: ShimCredentials
   log?: (line: string) => void
 }
 
@@ -127,7 +130,7 @@ export function createWebHost(options: WebHostOptions): WebHost {
 
   const loaded = options.browser
   const getBrowser: BrowserGetter = () => loaded?.service as BrowserService | undefined
-  const ctx = createShimContext({ browser: getBrowser, log })
+  const ctx = createShimContext({ browser: getBrowser, log, ...options.credentials ? { credentials: options.credentials } : {} })
 
   const baseline = (): ResolvedConfig => withoutSeam(resolveConfig(userConfig))
   let routerRef: SearchRouter | undefined

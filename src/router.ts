@@ -534,11 +534,23 @@ export class SearchRouter {
   private cliEnvSync(): Record<string, string> {
     const cfg = this.dynamic()
     const out: Record<string, string> = {}
-    const authToken = cfg.twitterAuthToken || process.env[cfg.twitterAuthTokenEnv ?? 'TWITTER_AUTH_TOKEN']
-    const ct0 = cfg.twitterCt0 || process.env[cfg.twitterCt0Env ?? 'TWITTER_CT0']
+    const authToken = cfg.twitterAuthToken || this.envSync(cfg.twitterAuthTokenEnv ?? 'TWITTER_AUTH_TOKEN')
+    const ct0 = cfg.twitterCt0 || this.envSync(cfg.twitterCt0Env ?? 'TWITTER_CT0')
     if (authToken) out.TWITTER_AUTH_TOKEN = authToken
     if (ct0) out.TWITTER_CT0 = ct0
     return out
+  }
+
+  /**
+   * Sync secret lookup for the `available()` checks: process environment, then a credentials service that can answer
+   * synchronously (`peekSync`, offered by the MCP server's read-only view of the dsh store; dsh's own credentials
+   * service has none, so inside dsh this is the environment only, as before).
+   */
+  private envSync(name: string): string | undefined {
+    const fromEnv = process.env[name]
+    if (fromEnv) return fromEnv
+    const credentials = this.ctx.get('credentials') as { peekSync?: (name: string) => string | undefined } | undefined
+    try { return credentials?.peekSync?.(name) || undefined } catch { return undefined }
   }
 
   /** Resolve a key through credentials first, then process env. */
@@ -603,13 +615,13 @@ export class SearchRouter {
     const cfg = this.dynamic()
     const web = this.ctx.get('web') as WebRuntime | undefined
     const browser = this.getBrowser()
-    const exaApiKey = cfg.exaApiKey || process.env[cfg.exaApiKeyEnv]
-    const jinaApiKey = cfg.jinaApiKey || process.env[cfg.jinaApiKeyEnv]
-    const githubToken = cfg.githubToken || process.env[cfg.githubTokenEnv] || process.env.GH_TOKEN
-    const bochaApiKey = cfg.bochaApiKey || process.env[cfg.bochaApiKeyEnv ?? BOCHA_KEY_ENV] || process.env[BOCHA_FALLBACK_KEY_ENV]
-    const openalexApiKey = process.env[OPENALEX_KEY_ENV]
-    const semanticScholarApiKey = process.env[SEMANTICSCHOLAR_KEY_ENV]
-    const anysearchApiKey = process.env[ANYSEARCH_KEY_ENV]
+    const exaApiKey = cfg.exaApiKey || this.envSync(cfg.exaApiKeyEnv)
+    const jinaApiKey = cfg.jinaApiKey || this.envSync(cfg.jinaApiKeyEnv)
+    const githubToken = cfg.githubToken || this.envSync(cfg.githubTokenEnv) || this.envSync('GH_TOKEN')
+    const bochaApiKey = cfg.bochaApiKey || this.envSync(cfg.bochaApiKeyEnv ?? BOCHA_KEY_ENV) || this.envSync(BOCHA_FALLBACK_KEY_ENV)
+    const openalexApiKey = this.envSync(OPENALEX_KEY_ENV)
+    const semanticScholarApiKey = this.envSync(SEMANTICSCHOLAR_KEY_ENV)
+    const anysearchApiKey = this.envSync(ANYSEARCH_KEY_ENV)
     const keyed = this.keyedSourcesSync(cfg)
     const cliEnv = this.cliEnvSync()
     return {
@@ -665,7 +677,7 @@ export class SearchRouter {
     for (const [id, defaults] of Object.entries(KEYED_SOURCE_ENVS)) {
       const own = cfg.keyedSources?.[id]
       const names = [...new Set([own?.apiKeyEnv, ...defaults].filter((n): n is string => !!n))]
-      const key = own?.apiKey || names.map(n => process.env[n]).find(Boolean)
+      const key = own?.apiKey || names.map(n => this.envSync(n)).find(Boolean)
       if (key) sourceKeys[id] = key
       if (own?.baseUrl) sourceBaseUrls[id] = own.baseUrl
     }

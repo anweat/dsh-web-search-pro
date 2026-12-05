@@ -32,11 +32,24 @@ dsh 里按动作审批的钩子在这里没有；改为按工具名拆分读写�
 
 ## 密钥
 
-只从环境变量读取，变量名与插件原来一致，例如 `DEEPSEEK_API_KEY`、`EXA_API_KEY`、`JINA_API_KEY`、`GITHUB_TOKEN`、`BOCHA_SEARCH_API_KEY`、`TAVILY_API_KEY`、`BRAVE_API_KEY`、`SERPER_API_KEY`、`TWITTER_AUTH_TOKEN` / `TWITTER_CT0`。配置文件里的密钥字面量（`exaApiKey`、`keyedSources.*.apiKey` 等）会被丢弃，日志里只写字段名。没有 dsh 的 credentials 服务。
+变量名与插件原来一致，例如 `DEEPSEEK_API_KEY`、`EXA_API_KEY`、`JINA_API_KEY`、`GITHUB_TOKEN`、`BOCHA_SEARCH_API_KEY`、`TAVILY_API_KEY`、`BRAVE_API_KEY`、`SERPER_API_KEY`、`TWITTER_AUTH_TOKEN` / `TWITTER_CT0`。每个变量按下面的顺序找，先找到的生效：
+
+1. 进程环境变量（MCP 客户端配置里的 `env`）。
+2. dsh 已存的凭据：`$DSH_HOME/.credentials.yaml`（`DSH_HOME` 没设时是 `~/.dsh`）里 `refs:` 下的同名条目，然后是 `$DSH_HOME/.env`。
+
+第 2 步的规则：
+
+- 启动时只读一次，只读插件用得到的那些变量名，以及配置里 `*ApiKeyEnv`、`keyedSources.*.apiKeyEnv` 改过的名字。文件里的其他条目（大模型提供方的 key、OAuth 记录）不读进来。
+- 值只放在进程内存里，经只读的 `credentials` 服务交给插件。不写文件，不放进 `process.env`（浏览器等子进程不会继承），不进日志。
+- 日志只写一行「DeepSeek key: environment / dsh credentials / none」，以及从 dsh 拿到的其他变量名。文件读不到或格式不对时静默降级为匿名来源，只记录原因，不引用文件内容。
+- `CLAUDE_WEB_DSH_CREDENTIALS=off` 关掉这一步。
+- 这是「不碰 dsh 目录」的唯一例外：只读这两个文件。数据目录仍然不准放在 dsh 目录里。
+
+配置文件里的密钥字面量（`exaApiKey`、`keyedSources.*.apiKey` 等）会被丢弃，日志里只写字段名。
 
 ## 与 dsh 版的差别
 
-- `seam` 来源（dsh 宿主自带的 DeepSeek 搜索）不存在，始终在 `sources.disabled` 里；DeepSeek API 来源（`deepseek`，用 `DEEPSEEK_API_KEY`）照常可用。
+- `seam` 来源（dsh 宿主自带的 DeepSeek 搜索）不存在，始终在 `sources.disabled` 里；DeepSeek API 来源（`deepseek`，用 `DEEPSEEK_API_KEY`，环境变量或 dsh 凭据）照常可用。
 - 不注册 ctx.web provider，不提供设置卡片和 RPC。
 - 浏览器可选，加载顺序：`CLAUDE_WEB_BROWSER=off` 不加载；`CLAUDE_WEB_BROWSER_MODULE` 指向 dsh-browser `feat/mcp-server` 分支的 `src/standalone.ts`（或构建后的 `lib/standalone.js`）；否则尝试包导出 `@anweat/dsh-browser/standalone`。加载失败时和 dsh 一样降级：read.snapshot、登录平台、页面渲染不可用，其余照常。
 - 浏览器动作中 dsh 会弹审批的那些（页面交互、上传、下载等）：默认以客户端对 `browser_call` 的授权为准；放宽浏览器限制（policy 类）默认拒绝，`CLAUDE_WEB_BROWSER_POLICY_ASK=allow` 才放行；`CLAUDE_WEB_BROWSER_ASK=deny` 拒绝所有需审批的动作。
