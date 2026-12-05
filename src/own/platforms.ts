@@ -27,7 +27,13 @@ function parse(doc: string): OwnPlatform {
 }
 
 export class OwnPlatforms {
-  constructor(private readonly store: Store) {}
+  /** `source` prefixes the note of every version this instance writes (`card: direction`), so history shows who made a change. */
+  constructor(private readonly store: Store, private readonly source?: string) {}
+
+  /** The same platforms, with every write noted as made by `source` (the settings card's own clicks). */
+  withSource(source: string): OwnPlatforms {
+    return new OwnPlatforms(this.store, source)
+  }
 
   /** The newest version of every platform, by id. */
   list(): OwnPlatformRecord[] {
@@ -115,6 +121,12 @@ export class OwnPlatforms {
     return this.mutate(id, 'rate ' + Object.keys(next).join(', '), platform => { platform.rate = { ...platform.rate, ...next } as RateStrategy })
   }
 
+  /** Sets the whole rate: a field that is absent or null becomes undecided (the settings card's form), and all three may be cleared. */
+  replaceRate(id: string, input: Record<string, unknown>): OwnPlatformRecord {
+    const next = rateOf(input)
+    return this.mutate(id, Object.keys(next).length ? 'rate ' + Object.keys(next).join(', ') : 'rate cleared', platform => { platform.rate = next })
+  }
+
   login(id: string, input: Record<string, unknown>): OwnPlatformRecord {
     return this.mutate(id, 'login rules', platform => {
       const next = loginRulesOf(input, platform.domains)
@@ -154,9 +166,10 @@ export class OwnPlatforms {
 
   private put(platform: OwnPlatform, note: string): OwnPlatformRecord {
     checkDocument(platform)
-    const version = this.store.platformAppend(platform.id, JSON.stringify(platform), note)
+    const noted = this.source ? this.source + ': ' + note : note
+    const version = this.store.platformAppend(platform.id, JSON.stringify(platform), noted)
     if (!version) throw new ActionArgError('the store is closed; nothing was saved')
-    return { version, updatedAt: new Date().toISOString(), note, platform }
+    return { version, updatedAt: new Date().toISOString(), note: noted, platform }
   }
 
   /** Each platform's login state for `sources.status`. */

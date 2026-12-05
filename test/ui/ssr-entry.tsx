@@ -4,6 +4,7 @@ import { SettingsCard } from '../../src/client/SettingsCard.tsx'
 import { JSON_FIELDS, SOURCE_DEFS } from '../../src/client/field-keys.ts'
 import { checkSpec, echoSpec } from '../../src/client/cli-form.ts'
 import { CliBody, draftOf } from '../../src/client/group-cli.tsx'
+import { ConfirmBody, DirectionBody, PlatformBody, RateBody, rateTextOf } from '../../src/client/group-platforms.tsx'
 import { RubricForm } from '../../src/client/group-judge.tsx'
 import { PlatformForm } from '../../src/client/group-order.tsx'
 import { TwitterForm } from '../../src/client/group-runtime.tsx'
@@ -26,6 +27,7 @@ function propsFor(state: unknown, lang: 'zh' | 'en', view: 'page' | 'summary' = 
     t, view, useWebSearchPro: (selector: (snapshot: unknown) => unknown) => selector(state),
     edit: noop, resetField: noop, editCredential: noop, editRubric: noop, startRubric: noop, restoreRubric: noop,
     save: noop, discard: noop, refreshCredentials: noop, refreshStatus: noop, refreshOverlay: noop, revokeOverlay: noop, adoptOverlay: noop, runTrial: noop, clearTrial: noop,
+    refreshPlatforms: noop, loadPlatform: noop, writePlatform: async () => ({ ok: true as const }),
   }
   return { props, missingKeys }
 }
@@ -51,5 +53,18 @@ export function renderForms(state: unknown, lang: 'zh' | 'en', clis: Record<stri
     block('twitter', 'twitter', createElement(TwitterForm as never, { card } as never)),
     ...['xiaohongshu', 'weibo'].map(platform => block('platform', platform, createElement(PlatformForm as never, { card, platform } as never))),
     ...Object.entries(clis).map(([id, spec]) => block('cli', id, createElement(CliBody as never, { card, draft: draftOf('new', id, spec), check: checkSpec(id, spec), disabled: false, onForm: noop, onId: noop, onJson: noop, onQuery: noop, onTrial: noop } as never))))
+  return { html: renderToStaticMarkup(tree), missingKeys }
+}
+
+/** The parts of the own-platforms group that sit behind a click: a platform opened, the two edit forms and the confirmation. */
+export function renderPlatformParts(state: unknown, lang: 'zh' | 'en', detail: Parameters<typeof PlatformBody>[0]['detail']): { html: string; missingKeys: string[] } {
+  const { props, missingKeys } = propsFor(state, lang)
+  const card = props as never
+  const block = (kind: string, body: unknown) => createElement('section', { 'data-part': kind }, body as never)
+  const tree = createElement('div', null,
+    block('body', createElement(PlatformBody as never, { card, detail, busy: false, onDirection: noop, onRate: noop, onRevert: noop, onRemove: noop } as never)),
+    block('direction', createElement(DirectionBody as never, { card, values: detail.direction, disabled: false, onChange: noop } as never)),
+    block('rate', createElement(RateBody as never, { card, values: rateTextOf(detail.rate), disabled: false, onChange: noop } as never)),
+    block('confirm', createElement(ConfirmBody as never, { text: (props.t as (key: string) => string)('platRemoveText') } as never)))
   return { html: renderToStaticMarkup(tree), missingKeys }
 }

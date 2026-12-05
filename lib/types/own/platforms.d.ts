@@ -17,7 +17,11 @@ export interface PlatformEdit {
 }
 export declare class OwnPlatforms {
     private readonly store;
-    constructor(store: Store);
+    private readonly source?;
+    /** `source` prefixes the note of every version this instance writes (`card: direction`), so history shows who made a change. */
+    constructor(store: Store, source?: string | undefined);
+    /** The same platforms, with every write noted as made by `source` (the settings card's own clicks). */
+    withSource(source: string): OwnPlatforms;
     /** The newest version of every platform, by id. */
     list(): OwnPlatformRecord[];
     get(id: string): OwnPlatformRecord | undefined;
@@ -45,6 +49,8 @@ export declare class OwnPlatforms {
     removeEntry(id: string, name: unknown): OwnPlatformRecord;
     /** Sets the given rate fields; a field passed as `null`-free number replaces, unnamed fields stay as they are. */
     rate(id: string, input: Record<string, unknown>): OwnPlatformRecord;
+    /** Sets the whole rate: a field that is absent or null becomes undecided (the settings card's form), and all three may be cleared. */
+    replaceRate(id: string, input: Record<string, unknown>): OwnPlatformRecord;
     login(id: string, input: Record<string, unknown>): OwnPlatformRecord;
     /** A new version that copies version `version`. */
     revert(id: string, version: number): OwnPlatformRecord;
