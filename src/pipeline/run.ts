@@ -31,6 +31,7 @@ import { routeIdOf, type ProviderDescriptor } from '../providers/registry.ts'
 import { capDiscussionGrades, RuleScorer, type ScoreJob, type ScoreOutcome, type ScoreUsage, type Scorer } from './score.ts'
 import { applyVerdicts, evidenceView, MAX_COVERAGE_QUESTIONS, verdictsOf, type CoverageStage, type CoverageVerdict, type JudgedCoverage } from './coverage.ts'
 import type { CoverageItem } from './judges/coverage.ts'
+import { isPlainTextUrl, stripMarkup } from './markup.ts'
 import { computeCoverage, selectEvidence, DEFAULT_SELECT_OPTIONS, type Coverage, type SelectionResult, type SelectOptions } from './select.ts'
 import type { Block, BlockGrade, Candidate, CoverageStats, EvidenceItem, EvidencePack, Need, PageBlock, ScoredBlock, TaskSpec } from './types.ts'
 
@@ -641,12 +642,14 @@ export async function runEvidenceStages(task: TaskSpec, outputs: readonly Provid
   for (const s of selection.selected) {
     const evidenceId = 'e_' + crypto.createHash('sha1').update(resultId + ':' + s.block.url + ':' + s.block.block.blockId + ':' + s.excerpt).digest('hex').slice(0, 10)
     const heading = s.block.block.heading
+    // A Markdown heading may carry inline HTML (`## <a id="x"></a>Title`); the pack shows each part of the path as plain text like the excerpt.
+    const shownHeading = heading && !isPlainTextUrl(s.block.url) ? heading.split(' > ').map(stripMarkup).filter(Boolean).join(' > ') : heading
     const scorer = scorerByBlock.get(s.block.block.blockId + '|' + s.block.url) ?? scorerUsed
     evidence.push({
       evidenceId, blockId: s.block.block.blockId, url: s.block.url,
       ...s.block.title ? { title: s.block.title } : {},
       excerpt: s.excerpt,
-      ...heading ? { heading } : {},
+      ...shownHeading ? { heading: shownHeading } : {},
       ...s.block.publishedAt ? { publishedAt: s.block.publishedAt } : {},
       needIds: s.needIds, grade: Number(s.grade.toFixed(2)), source: s.block.providers.join('+'),
       ...s.block.lowConfidence ? { lowConfidence: true as const } : {},
