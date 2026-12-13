@@ -37,7 +37,7 @@ node market/build.mjs --dsh ~/codeproject/dsh-dev/platform/deepseek-harness --ta
 - 脚本会去掉 `GITHUB_TOKEN`，所以不访问 GitHub API，索引里没有星标数。
 - 只写 `market/index.json`（图标过大时还有 `market/icons/`）；缓存放在临时目录，运行完删除。
 
-发布新版本到 npm 之后重新生成一次，再提交。`index.json` 里的显示名称、简介和图标来自包里的 `locale/en.json`（`meta.title`、`meta.description`）和 `package.json` 的 `icon`；dsh-web-search-pro 从 0.3.1 起带这些字段，之前的版本显示包名。
+发布新版本到 npm 之后重新生成一次，再提交。`index.json` 里的显示名称、简介和图标来自包里的 `locale/en.json`（`meta.title`、`meta.description`）和 `package.json` 的 `icon`；dsh-web-search-pro 从 0.3.1 起带这些字段，之前的版本显示包名。`@anweat/dsh-browser` 到 0.3.1 还没有这两样（包里没有 `locale/*.json` 的 `meta`，`package.json` 没有 `icon`），索引里显示包名和生成的默认图标；它发布带这些字段的版本后，重新生成一次即可。
 
 ## 放在哪里
 

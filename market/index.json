@@ -16,8 +16,15 @@
   "plugins": [
     {
       "name": "dsh-web-search-pro",
-      "title": "dsh-web-search-pro",
-      "description": "Enhanced, persistent web search plugin for DeepSeek Harness — multi-engine routing (DeepSeek/Exa/DDG/Bing/Jina + GitHub/B站/YouTube/V2EX/小红书/Twitter/Reddit/RSS), SQLite+LRU cache, userscript-style extraction, and Playwright rendering.",
+      "title": {
+        "en": "Web Search Pro",
+        "zh": "Web Search Pro 增强搜索"
+      },
+      "description": {
+        "en": "Persistent multi-source web search for DeepSeek Harness: DeepSeek Search, Exa, Bocha, DuckDuckGo, Bing and community sites (GitHub, Bilibili, YouTube, Xiaohongshu, Reddit ...), an evidence pipeline, a SQLite cache and page reading.",
+        "zh": "DeepSeek Harness 的可持久化多来源网页搜索：DeepSeek 搜索、Exa、博查、DuckDuckGo、Bing 以及 GitHub、B 站、YouTube、小红书、Reddit 等社区来源，带证据流水线、SQLite 缓存和网页读取。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0iIzRENkJGRSIvPjxjaXJjbGUgY3g9IjI4IiBjeT0iMjgiIHI9IjEzIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNSIvPjxwYXRoIGQ9Ik0zOCAzOGwxMSAxMSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMSAyOGgxNE0yOCAyMXYxNCIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iLjc1Ii8+PC9zdmc+Cg==",
       "repository": {
         "url": "https://github.com/anweat/dsh-web-search-pro"
       },
@@ -34,6 +41,16 @@
         }
       },
       "versions": [
+        {
+          "version": "0.3.1",
+          "publishTimestamp": 1797153517,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0"
+          }
+        },
         {
           "version": "0.3.0",
           "publishTimestamp": 1797144905,
@@ -278,6 +295,16 @@
         }
       },
       "versions": [
+        {
+          "version": "0.3.1",
+          "publishTimestamp": 1797153187,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.1 <0.3.1-0"
+          }
+        },
         {
           "version": "0.3.0",
           "publishTimestamp": 1797144888,
