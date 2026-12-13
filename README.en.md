@@ -17,7 +17,7 @@ An enhanced web search plugin for [DeepSeek Harness](https://github.com/deepseek
 
 | Item | Range |
 |---|---|
-| dsh-web-search-pro | `0.3.1` |
+| dsh-web-search-pro | `0.3.2` |
 | DSH host (`engines.dsh`, the same range as the dsh peers) | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`; verified on `0.2.0-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1` |
 | cordis (peer) | `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0` (0.2.2-line hosts ship 4.1.x, 0.3.0-line hosts 4.2.x) |
 | Optional companion `@anweat/dsh-browser` | `^0.2.0 \|\| ^0.3.0` (on 0.2.1-line hosts it must be `0.2.2` or later; on 0.2.2-line hosts use `0.2.3` or later; on 0.3.0-line hosts use a release that declares DSH 0.3.0 support) |
@@ -33,13 +33,13 @@ The compatibility table of earlier versions is in the [CHANGELOG](./CHANGELOG.md
 
 ```bash
 # Search only:
-dsh plugin --profile web add dsh-web-search-pro@0.3.1
+dsh plugin --profile web add dsh-web-search-pro@0.3.2
 # Plus rendered pages / browser platforms: install the optional browser plugin together (both must be direct dependencies of the profile)
-dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.2
 dsh --profile web
 ```
 
-**DSH Desktop**: Desktop manages its profile itself and the CLI cannot operate it. Open the **Plugins** page, click **Add plugin**, enter the package name (a version may be appended, for example `dsh-web-search-pro@0.3.1`, the same text as after `add` above), then Install. The dialog also lets you pick a **Registry**. Upgrading a non-official plugin means uninstalling and reinstalling it. Mirrors such as npmmirror can lag the official registry by minutes to hours; if a new version cannot be installed, switch the Registry to `https://registry.npmjs.org`.
+**DSH Desktop**: Desktop manages its profile itself and the CLI cannot operate it. Open the **Plugins** page, click **Add plugin**, enter the package name (a version may be appended, for example `dsh-web-search-pro@0.3.2`, the same text as after `add` above), then Install. The dialog also lets you pick a **Registry**. Upgrading a non-official plugin means uninstalling and reinstalling it. Mirrors such as npmmirror can lag the official registry by minutes to hours; if a new version cannot be installed, switch the Registry to `https://registry.npmjs.org`.
 
 **Plugin market (DSH 0.3.0 and later, experimental)**: open **Plugins** → **Experimental plugins** → **Custom plugin indexes** and turn on its switch; on the **Discover** tab that appears on the Plugins page, click **Add index source** and enter `git+https://github.com/anweat/dsh-web-search-pro.git?path=market%2Findex.json` (this repository's `market/index.json`; it lists this plugin and `@anweat/dsh-browser`, versions come from npm and each carries `engines.dsh`, which the host uses to judge compatibility). The host reads the file from GitHub (`raw.githubusercontent.com`) and needs access to GitHub. How the index is generated: [market/README.md](./market/README.md) (Chinese).
 

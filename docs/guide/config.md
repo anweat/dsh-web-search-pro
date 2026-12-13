@@ -1,6 +1,6 @@
 # 配置参考
 
-> 适用版本：dsh-web-search-pro 0.3.1 · [返回 README](../../README.md) · [文档索引](../README.md)
+> 适用版本：dsh-web-search-pro 0.3.2 · [返回 README](../../README.md) · [文档索引](../README.md)
 
 ## 配置的四层
 

@@ -15,7 +15,7 @@
 
 | 项 | 范围 |
 |---|---|
-| dsh-web-search-pro | `0.3.1` |
+| dsh-web-search-pro | `0.3.2` |
 | DSH 宿主（`engines.dsh`，与 dsh peer 同一范围） | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`；实测 `0.2.0-rc.2`、`0.2.1-rc.3`、`0.2.1-rc.4`、`0.2.1-rc.5`、`0.2.2-rc.1`、`0.2.2-rc.5`、`0.3.0-rc.1` |
 | cordis（peer） | `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0`（0.2.2 线宿主带 4.1.x，0.3.0 线带 4.2.x） |
 | 可选配套 `@anweat/dsh-browser` | `^0.2.0 \|\| ^0.3.0`（0.2.1 线宿主上必须是 `0.2.2` 起；0.2.2 线宿主上请用 `0.2.3` 或更新；0.3.0 线宿主上要用声明支持 DSH 0.3.0 的版本） |
@@ -31,13 +31,13 @@
 
 ```bash
 # 只要搜索：
-dsh plugin --profile web add dsh-web-search-pro@0.3.1
+dsh plugin --profile web add dsh-web-search-pro@0.3.2
 # 还要读取渲染页 / 浏览器平台：连同可选的浏览器插件一起装（两者都必须是 profile 的直接依赖）
-dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.2
 dsh --profile web
 ```
 
-**DSH Desktop**：Desktop 的 profile 由应用管理，CLI 不能操作它。打开**插件**页 → **Add plugin**，填包名（可带版本，如 `dsh-web-search-pro@0.3.1`，写法同上面 `add` 后面那段）→ Install；对话框里还能选 **Registry**。非官方插件升级 = 先卸载再重装；国内镜像（如 npmmirror）可能晚同步，装不到新版本时把 Registry 换成 `https://registry.npmjs.org`。
+**DSH Desktop**：Desktop 的 profile 由应用管理，CLI 不能操作它。打开**插件**页 → **Add plugin**，填包名（可带版本，如 `dsh-web-search-pro@0.3.2`，写法同上面 `add` 后面那段）→ Install；对话框里还能选 **Registry**。非官方插件升级 = 先卸载再重装；国内镜像（如 npmmirror）可能晚同步，装不到新版本时把 Registry 换成 `https://registry.npmjs.org`。
 
 **插件市场（DSH 0.3.0 起，实验功能）**：打开**插件** → **实验性插件** → **自定义插件索引**，打开它的开关；插件页出现**发现**标签页后点**添加索引源**，填 `git+https://github.com/anweat/dsh-web-search-pro.git?path=market%2Findex.json`（本仓库 `market/index.json`，同时列出本插件和 `@anweat/dsh-browser`，版本来自 npm，每个版本带 `engines.dsh`，宿主据此判断与当前 DSH 是否兼容）。宿主从 GitHub（`raw.githubusercontent.com`）读这个文件，需要能访问 GitHub。索引怎么生成见 [market/README.md](./market/README.md)。
 
