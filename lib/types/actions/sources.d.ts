@@ -32,6 +32,7 @@ export declare function commonSources(providers: ProviderReport[] | undefined): 
         id: string;
         label: string;
         ready: boolean;
+        credentialSource?: string;
         setup?: string;
     }[];
 };

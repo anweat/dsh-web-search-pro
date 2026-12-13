@@ -142,3 +142,36 @@ test('the card controller: live readiness and the trial go through the Host RPC 
   assert.deepEqual([bare.snapshot().server.trial.state, bare.snapshot().server.trial.error], ['failed', 'unavailable'])
   bare.dispose()
 })
+
+/** A 0.3.0 synced Config: one reference per field, `set` changes it and notifies like the Host does. */
+function syncedStub(values: Record<string, unknown>) {
+  const listeners = new Map<string, Set<() => void>>()
+  const refs = new Proxy({}, { get: (_t, field: string) => ({ get: () => values[field], subscribe: (fn: () => void) => { const set = listeners.get(field) ?? new Set(); set.add(fn); listeners.set(field, set); return () => { set.delete(fn) } } }) })
+  return { refs, set: (field: string, value: unknown) => { values[field] = value; for (const fn of listeners.get(field) ?? []) fn() }, listening: () => [...listeners.values()].reduce((n, set) => n + set.size, 0) }
+}
+
+test('DSH 0.3.0 synced Config: a change of the running settings, from anywhere, reads the readiness again (once per burst); without it nothing is watched', async () => {
+  const { syncedConfigOf } = await import('../src/client/synced-config.ts')
+  assert.equal(syncedConfigOf(undefined), undefined, '0.2.x: no config object')
+  assert.equal(syncedConfigOf({}), undefined, '0.2.x: a plain object')
+  const synced = syncedStub({ engines: ['ddg'] })
+  assert.ok(syncedConfigOf(synced.refs))
+  let statusCalls = 0
+  const rpc = { call: async (_c: string, endpoint: string) => { if (endpoint === 'status') statusCalls++; return { ok: true, value: endpoint === 'status' ? { sources: {}, legs: {} } : { revision: 0, items: [], audit: [] } } } }
+  const scope = new ScopeStub({ engines: ['ddg'] })
+  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' ? { rpc } : undefined) }
+  const controller = new WebSearchSettingsController(scope, ctx as never, syncedConfigOf(synced.refs))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  const initial = statusCalls
+  assert.equal(controller.snapshot().server.live, true)
+  assert.ok(synced.listening() > 10, 'every top-level field the card edits is watched')
+  synced.set('engines', ['bing'])
+  synced.set('searchMaxResults', 5)
+  await new Promise(resolve => setTimeout(resolve, 400))
+  assert.equal(statusCalls, initial + 1, 'one read for one burst of changes')
+  controller.dispose()
+  assert.equal(synced.listening(), 0, 'dispose stops watching')
+  const old = controllerWith(rpc)
+  assert.equal(old.snapshot().server.live, false)
+  old.dispose()
+})

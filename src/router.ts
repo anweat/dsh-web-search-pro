@@ -31,6 +31,8 @@ import { OPENALEX_KEY_ENV } from './providers/openalex.ts'
 import { SEMANTICSCHOLAR_KEY_ENV } from './providers/semanticscholar.ts'
 import { ANYSEARCH_KEY_ENV } from './providers/anysearch.ts'
 import { KEYED_SOURCE_ENVS } from './providers/keyed.ts'
+import { DEEPSEEK_DEFAULT_BASE, DEEPSEEK_ROUTE_ID } from './providers/deepseek.ts'
+import { currentRoute, hostAuthorize, hostDeepSeekAuth, hostRequest, hostState, pluginCredential, type DeepSeekCredential, type DeepSeekCredentialState } from './deepseek-auth.ts'
 import { resolveBudget, UsageLedger, type RequestBudgetState, type RequestTicket } from './pipeline/ledger.ts'
 import { resolveSources, type SourceBudgetInput } from './pipeline/sources-spec.ts'
 import { normQuery, shapeSources } from './util.ts'
@@ -407,15 +409,52 @@ export class SearchRouter {
   }
 
   /**
-   * Key and endpoint of the DeepSeek Fetch API for the fetch pipeline, or undefined when no key resolves (settings literal ->
-   * DSH credentials ref -> process environment, the same order as the search side). Resolved per call; the key is never cached.
+   * The credential of one DeepSeek Fetch request for the fetch pipeline, or undefined when none resolves: the host's
+   * `ctx.deepseekAuth` first (API key or account sign-in), then the plugin's own key (settings literal -> DSH credentials ref ->
+   * process environment, the same order as the search side). Resolved per call; nothing is cached.
    */
-  async deepseekAccess(): Promise<{ apiKey: string; baseUrl?: string; allowProxyFakeIp: boolean; usage: UsageRecorder } | undefined> {
+  async deepseekAccess(signal?: AbortSignal): Promise<{ credential: DeepSeekCredential; allowProxyFakeIp: boolean; usage: UsageRecorder } | undefined> {
     const cfg = this.dynamic()
     const { sourceKeys, sourceBaseUrls } = await this.keyedSources(cfg, (ref, literal) => this.resolveKey(ref, literal))
-    const apiKey = sourceKeys?.deepseek
-    if (!apiKey) return undefined
-    return { apiKey, ...sourceBaseUrls?.deepseek ? { baseUrl: sourceBaseUrls.deepseek } : {}, allowProxyFakeIp: cfg.allowProxyFakeIp, usage: this.usageRecorder() }
+    const credential = await this.deepseekAuthority(sourceKeys?.[DEEPSEEK_ROUTE_ID], sourceBaseUrls?.[DEEPSEEK_ROUTE_ID]).authorize('/fetch', signal)
+    return credential ? { credential, allowProxyFakeIp: cfg.allowProxyFakeIp, usage: this.usageRecorder() } : undefined
+  }
+
+  /** What DeepSeek Search / Fetch would authenticate with now (for status and readiness); nothing is released. */
+  async deepseekCredentialState(): Promise<DeepSeekCredentialState> {
+    const { sourceKeys, sourceBaseUrls } = await this.keyedSources(this.dynamic(), (ref, literal) => this.resolveKey(ref, literal))
+    return (await this.deepseekDeps(sourceKeys?.[DEEPSEEK_ROUTE_ID], sourceBaseUrls?.[DEEPSEEK_ROUTE_ID])).state
+  }
+
+  /**
+   * DeepSeek credentials: the host's `ctx.deepseekAuth` when the host has it (DSH 0.3.0; absent on 0.2.x), then the plugin's own
+   * key. The host never sees the plugin key and the plugin key never replaces a host credential that exists.
+   */
+  private deepseekAuthority(pluginKey: string | undefined, customBase: string | undefined): { host: ReturnType<typeof hostDeepSeekAuth>; authorize(path: '/search' | '/fetch', signal?: AbortSignal): Promise<DeepSeekCredential | undefined> } {
+    const host = hostDeepSeekAuth((this.ctx as unknown as { get(name: string): unknown }).get('deepseekAuth'))
+    const route = (): string | undefined => currentRoute((this.ctx as unknown as { get(name: string): unknown }).get('agents'))
+    return {
+      host,
+      authorize: async (path, signal) => {
+        if (host) {
+          const released = await hostAuthorize(host, hostRequest(path, customBase, route()), signal)
+          if (released.credential) return released.credential
+        }
+        return pluginKey ? pluginCredential(pluginKey, customBase ?? DEEPSEEK_DEFAULT_BASE, path) : undefined
+      },
+    }
+  }
+
+  private async deepseekDeps(pluginKey: string | undefined, customBase: string | undefined): Promise<NonNullable<EngineDeps['deepseek']>> {
+    const authority = this.deepseekAuthority(pluginKey, customBase)
+    const state: DeepSeekCredentialState = { hostService: authority.host !== undefined }
+    if (authority.host) {
+      const found = await hostState(authority.host, hostRequest('/search', customBase, currentRoute((this.ctx as unknown as { get(name: string): unknown }).get('agents'))))
+      if (found.source) state.source = found.source
+      if (found.note) state.hostNote = found.note
+    }
+    if (!state.source && pluginKey) state.source = 'plugin-key'
+    return { state, authorize: authority.authorize }
   }
 
   /** Alias / full id -> route id; ids the registry does not know are kept as written (the backend then reports them unknown). */
@@ -580,9 +619,11 @@ export class SearchRouter {
     const semanticScholarApiKey = await this.resolveKey(SEMANTICSCHOLAR_KEY_ENV)
     const anysearchApiKey = await this.resolveKey(ANYSEARCH_KEY_ENV)
     const keyed = await this.keyedSources(cfg, (ref, literal) => this.resolveKey(ref, literal))
+    const deepseek = await this.deepseekDeps(keyed.sourceKeys?.[DEEPSEEK_ROUTE_ID], keyed.sourceBaseUrls?.[DEEPSEEK_ROUTE_ID])
     const cliEnv = await this.cliEnv()
     return {
       ...keyed,
+      deepseek,
       ...Object.keys(cliEnv).length ? { cliEnv } : {},
       ...openalexApiKey ? { openalexApiKey } : {},
       ...semanticScholarApiKey ? { semanticScholarApiKey } : {},
@@ -809,6 +850,7 @@ export class SearchRouter {
           ...chainReport ? { state: chainReport.state } : ownNeedsLogin ? { state: 'needs_login' as const } : {},
           ...local.installation ? { installation: local.installation } : {},
           ...credential ? { credential } : {},
+          ...local.credentialSource ? { credentialSource: local.credentialSource } : {},
           health,
           ...reason ? { reason } : chainReport?.state === 'login_unverified' && chainReport.reason ? { reason: chainReport.reason } : {},
           ...local.diagnosticCode ? { diagnosticCode: local.diagnosticCode } : {},

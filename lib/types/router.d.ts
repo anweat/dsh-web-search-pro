@@ -11,6 +11,7 @@ import type { LoginSuggestion } from './engine-error.ts';
 import { type EngineSearchOptions, type UsageRecorder } from './engines.ts';
 import type { ChainEntryReport, ChainReport } from './cli/chain.ts';
 import { type CostTier, type ProviderDescriptor, type Readiness, type ProviderRegistry } from './providers/index.ts';
+import { type DeepSeekCredential, type DeepSeekCredentialState } from './deepseek-auth.ts';
 import { type RequestBudgetState } from './pipeline/ledger.ts';
 import { LruCache } from './memory-cache.ts';
 import type { BrowserService } from './browser-service.ts';
@@ -192,15 +193,23 @@ export declare class SearchRouter {
     /** Route ids of the common ("常用") sources that are ready to run now (key resolved), best `priority` first. */
     private commonReady;
     /**
-     * Key and endpoint of the DeepSeek Fetch API for the fetch pipeline, or undefined when no key resolves (settings literal ->
-     * DSH credentials ref -> process environment, the same order as the search side). Resolved per call; the key is never cached.
+     * The credential of one DeepSeek Fetch request for the fetch pipeline, or undefined when none resolves: the host's
+     * `ctx.deepseekAuth` first (API key or account sign-in), then the plugin's own key (settings literal -> DSH credentials ref ->
+     * process environment, the same order as the search side). Resolved per call; nothing is cached.
      */
-    deepseekAccess(): Promise<{
-        apiKey: string;
-        baseUrl?: string;
+    deepseekAccess(signal?: AbortSignal): Promise<{
+        credential: DeepSeekCredential;
         allowProxyFakeIp: boolean;
         usage: UsageRecorder;
     } | undefined>;
+    /** What DeepSeek Search / Fetch would authenticate with now (for status and readiness); nothing is released. */
+    deepseekCredentialState(): Promise<DeepSeekCredentialState>;
+    /**
+     * DeepSeek credentials: the host's `ctx.deepseekAuth` when the host has it (DSH 0.3.0; absent on 0.2.x), then the plugin's own
+     * key. The host never sees the plugin key and the plugin key never replaces a host credential that exists.
+     */
+    private deepseekAuthority;
+    private deepseekDeps;
     /** Alias / full id -> route id; ids the registry does not know are kept as written (the backend then reports them unknown). */
     private canonicalIds;
     backendDiagnostics(cliAvailability?: ReadonlyMap<string, boolean>): Promise<BackendDiagnostic[]>;

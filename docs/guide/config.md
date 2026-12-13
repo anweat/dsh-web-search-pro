@@ -1,12 +1,12 @@
 # 配置参考
 
-> 适用版本：dsh-web-search-pro 0.3.0 · [返回 README](../../README.md) · [文档索引](../README.md)
+> 适用版本：dsh-web-search-pro 0.3.1 · [返回 README](../../README.md) · [文档索引](../README.md)
 
 ## 配置的四层
 
 越靠前越日常：
 
-1. **DSH 可视化面板**：打开 `设置 → 插件 → 插件配置 → Web Search Pro`（各分组见[设置面板](./settings-panel.md)）。修改先保留为本地草稿，点击“保存”后写入 `settings.yaml` 并热更新，支持放弃修改和逐字段恢复部署值。
+1. **DSH 可视化面板**：打开设置卡片（DSH 0.3.0 起在 `插件 → 已安装插件 → Web Search Pro 增强搜索` 的详情页里，README 下面；DSH 0.2.x 在 `设置 → 插件 → 插件配置 → Web Search Pro`；各分组见[设置面板](./settings-panel.md)）。修改先保留为本地草稿，点击“保存”后写入 `settings.yaml` 并热更新，支持放弃修改和逐字段恢复部署值。
 
    - Exa、Jina、GitHub、博查、DeepSeek 与各需 Key 来源的密钥通过 DSH Credentials 写入，面板只显示“已配置/未配置”，不会把明文密钥读回浏览器，也不会把密钥值写进 `settings.yaml`。
    - `platformRules`、`customPlatforms`、`browserBindings`、Playwright、自定义评分 provider 等使用 JSON 对象编辑器；格式、数值范围或服务端校验不通过时会阻止保存，并在字段下方给出与服务端一致的错误信息。

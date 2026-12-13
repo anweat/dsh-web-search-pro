@@ -68,6 +68,8 @@ export declare function detectDeps(options?: {
     force?: boolean;
 }): Promise<DepInfo[]>;
 /** Run the install command for one backend + installer. */
+/** The longest one install command may run. */
+export declare const INSTALL_TIMEOUT_MS = 180000;
 export declare function installDep(id: string, installer: string): Promise<{
     code: number;
     stdout: string;

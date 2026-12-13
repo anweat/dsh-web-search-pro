@@ -219,7 +219,7 @@ export function mergedRules(store: Store): ExtractRule[] {
  * The DeepSeek Fetch API access for a call: key, endpoint, ledger. Resolved per call by the router (settings literal -> DSH credentials ->
  * process environment); undefined = no key. Test seams (`fetchImpl`, `lookup`, `sleep`) ride along on the returned object.
  */
-export type DeepSeekFetchAccessProvider = () => Promise<Pick<DeepSeekFetchAccess, 'apiKey' | 'baseUrl' | 'usage' | 'fetchImpl' | 'lookup' | 'sleep' | 'allowProxyFakeIp'> | undefined>
+export type DeepSeekFetchAccessProvider = (signal?: AbortSignal) => Promise<Pick<DeepSeekFetchAccess, 'credential' | 'apiKey' | 'baseUrl' | 'usage' | 'fetchImpl' | 'lookup' | 'sleep' | 'allowProxyFakeIp'> | undefined>
 
 export class FetchService {
   private readonly memory = new LruCache<FetchResult>(128)
@@ -445,8 +445,8 @@ export class FetchService {
   /** One page through the DeepSeek Fetch API. 403 / 404 are DeepSeek's own verdicts (see `DeepSeekFetchError`), never the target page's status. */
   private async fetchDeepSeek(url: string, opts: FetchOptions, maxChars: number): Promise<FetchResult> {
     if (this.cfg().deepseekFetch !== true) throw new Error('DeepSeek Fetch is off: it is billed ($0.75 per 1,000 successful requests), so the user turns it on first (settings deepseekFetch)')
-    const access = await this.deepseek?.()
-    if (!access) throw new Error('DeepSeek Fetch has no API key: set $DEEPSEEK_API_KEY, a DSH credentials ref or the DeepSeek key in the plugin settings')
+    const access = await this.deepseek?.(opts.signal)
+    if (!access) throw new Error('DeepSeek Fetch has no API key: set $DEEPSEEK_API_KEY, a DSH credentials ref or the DeepSeek key in the plugin settings (on DSH 0.3.0+ a DeepSeek account sign-in or API key in DSH is used first)')
     const page = await deepseekFetchPage(url, { ...access, allowProxyFakeIp: access.allowProxyFakeIp ?? this.cfg().allowProxyFakeIp }, opts.signal)
     // The API reports neither the target's HTTP status nor a final URL: no statusCode is claimed.
     return { url, ...page.title ? { title: page.title } : {}, text: capText(page.text.trim(), maxChars), source: 'deepseek', fromCache: false }

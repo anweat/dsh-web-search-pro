@@ -1,6 +1,6 @@
 # 搜索用法与证据包
 
-> 适用版本：dsh-web-search-pro 0.3.0 · [返回 README](../../README.md) · [文档索引](../README.md)
+> 适用版本：dsh-web-search-pro 0.3.1 · [返回 README](../../README.md) · [文档索引](../README.md)
 
 ## 快速使用与适用情形
 
@@ -11,7 +11,7 @@
 "DeepSeek Harness community feedback"，指定 exa、fresh=true、返回 8 条来源。
 ```
 
-**开箱默认值（不改任何设置）**：默认关闭 Jev（`evidence.jevMode: off`，证据评分用本地规则，不调用任何模型，也不需要任何模型 Key）；只有配置了博查 Key（`bochaApiKey` / `BOCHA_SEARCH_API_KEY` 或凭据引用）才会使用博查，没配置时博查不在引擎列表里，也不会被自动规划选中。默认引擎链依次是 `ddg`、`bing`、`exa`、`seam`、`jina`（Exa 可走无 Key 的 MCP 回退，ddg / bing 免 Key）。**例外：DeepSeek 搜索（“常用”，按请求计费）只要能解析到 DeepSeek API Key（设置里的密钥字段、DSH 凭据 `DEEPSEEK_API_KEY` 或进程环境变量），默认搜索和自动规划都把它放第一位**；不想用就在 `sources.disabled` 里写 `deepseek`，或自己写一份 `engines`（见[DeepSeek 搜索 / 抓取](./sources.md#deepseek-搜索--抓取常用)）。
+**开箱默认值（不改任何设置）**：默认关闭 Jev（`evidence.jevMode: off`，证据评分用本地规则，不调用任何模型，也不需要任何模型 Key）；只有配置了博查 Key（`bochaApiKey` / `BOCHA_SEARCH_API_KEY` 或凭据引用）才会使用博查，没配置时博查不在引擎列表里，也不会被自动规划选中。默认引擎链依次是 `ddg`、`bing`、`exa`、`seam`、`jina`（Exa 可走无 Key 的 MCP 回退，ddg / bing 免 Key）。**例外：DeepSeek 搜索（“常用”，按请求计费）只要 DeepSeek 凭据就绪（DSH 0.3.0 起包括 DSH 自己的 DeepSeek 授权：API Key 或账号登录；以及设置里的密钥字段、DSH 凭据 `DEEPSEEK_API_KEY` 或进程环境变量），默认搜索和自动规划都把它放第一位**；不想用就在 `sources.disabled` 里写 `deepseek`，或自己写一份 `engines`（见[DeepSeek 搜索 / 抓取](./sources.md#deepseek-搜索--抓取常用)）。
 
 模型通常不需要先翻目录：`web_index()` 根目录直接给出搜索与读取两个最常用调用，随包的 skill `dsh-web-search-pro` 带有证据模式的工作示例；没有 skill 服务时根目录附一段精简指南。
 

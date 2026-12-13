@@ -17,8 +17,8 @@ An enhanced web search plugin for [DeepSeek Harness](https://github.com/deepseek
 
 | Item | Range |
 |---|---|
-| dsh-web-search-pro | `0.3.0` |
-| DSH host (peer) | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`; verified on `0.2.0-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1` |
+| dsh-web-search-pro | `0.3.1` |
+| DSH host (`engines.dsh`, the same range as the dsh peers) | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`; verified on `0.2.0-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1` |
 | cordis (peer) | `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0` (0.2.2-line hosts ship 4.1.x, 0.3.0-line hosts 4.2.x) |
 | Optional companion `@anweat/dsh-browser` | `^0.2.0 \|\| ^0.3.0` (on 0.2.1-line hosts it must be `0.2.2` or later; on 0.2.2-line hosts use `0.2.3` or later; on 0.3.0-line hosts use a release that declares DSH 0.3.0 support) |
 | DSH 0.1.x hosts or dsh-browser 0.1.x | Stay on `dsh-web-search-pro@0.1.15`; it is no longer updated |
@@ -33,13 +33,15 @@ The compatibility table of earlier versions is in the [CHANGELOG](./CHANGELOG.md
 
 ```bash
 # Search only:
-dsh plugin --profile web add dsh-web-search-pro@0.3.0
+dsh plugin --profile web add dsh-web-search-pro@0.3.1
 # Plus rendered pages / browser platforms: install the optional browser plugin together (both must be direct dependencies of the profile)
-dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.0
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
 dsh --profile web
 ```
 
-**DSH Desktop**: Desktop manages its profile itself and the CLI cannot operate it. Open the **Plugins** page, click **Add plugin**, enter the package name (a version may be appended, for example `dsh-web-search-pro@0.3.0`, the same text as after `add` above), then Install. The dialog also lets you pick a **Registry**. Upgrading a non-official plugin means uninstalling and reinstalling it. Mirrors such as npmmirror can lag the official registry by minutes to hours; if a new version cannot be installed, switch the Registry to `https://registry.npmjs.org`.
+**DSH Desktop**: Desktop manages its profile itself and the CLI cannot operate it. Open the **Plugins** page, click **Add plugin**, enter the package name (a version may be appended, for example `dsh-web-search-pro@0.3.1`, the same text as after `add` above), then Install. The dialog also lets you pick a **Registry**. Upgrading a non-official plugin means uninstalling and reinstalling it. Mirrors such as npmmirror can lag the official registry by minutes to hours; if a new version cannot be installed, switch the Registry to `https://registry.npmjs.org`.
+
+**Plugin market (DSH 0.3.0 and later, experimental)**: open **Plugins** → **Experimental plugins** → **Custom plugin indexes** and turn on its switch; on the **Discover** tab that appears on the Plugins page, click **Add index source** and enter `git+https://github.com/anweat/dsh-web-search-pro.git?path=market%2Findex.json` (this repository's `market/index.json`; it lists this plugin and `@anweat/dsh-browser`, versions come from npm and each carries `engines.dsh`, which the host uses to judge compatibility). The host reads the file from GitHub (`raw.githubusercontent.com`) and needs access to GitHub. How the index is generated: [market/README.md](./market/README.md) (Chinese).
 
 **Local directory / tarball (development)**: `dsh plugin --profile web add ../dsh-browser ./dsh-web-search-pro`.
 
@@ -47,10 +49,10 @@ More (first-install notes and troubleshooting) in [Install and first use](https:
 
 ## First use
 
-- **Settings card**: `Settings -> Plugins -> Plugin config -> Web Search Pro`. The status summary at the top shows the default engine chain in the order it is actually tried, how many sources have a key, whether DeepSeek is ready, and pending restarts.
+- **Settings card**: from DSH 0.3.0 under `Plugins -> Installed plugins -> Web Search Pro` (the "Installed" tab once the plugin market is on; the plugin's detail page, below its README); on DSH 0.2.x under `Settings -> Plugins -> Plugin config -> Web Search Pro`. The status summary at the top shows the default engine chain in the order it is actually tried, how many sources have a key, whether DeepSeek is ready (and whether its credential comes from DSH or from the plugin's own key), and pending restarts; on 0.3.0 it also carries a "live" mark, and a progress bar while a dependency installs.
 - **Check the backends**: have the model call `web_call` with `sources.status`; the readiness of every source and platform, and why a backend was skipped, are listed there.
-- **Sources and keys**: web search and the evidence pipeline work right after install (ddg / bing need no key). With a `DEEPSEEK_API_KEY` the default search leads with DeepSeek Search, which is **billed per request**; put `deepseek` under `sources.disabled` to opt out. Exa, Jina, Bocha, GitHub and other keys are entered in the card's "Sources" group (stored in DSH Credentials and never read back).
-- **Defaults out of the box:** Jev is off by default (`evidence.jevMode: off`; evidence scoring uses the local rules and no model is called, no model key is needed); Bocha is used only when you configure a key. **Exception:** DeepSeek Search (the common, 常用, source; billed per request) leads the default order as soon as a DeepSeek API key resolves (settings key field, DSH credential `DEEPSEEK_API_KEY`, or the process environment); put `deepseek` under `sources.disabled` or write your own `engines` list to opt out.
+- **Sources and keys**: web search and the evidence pipeline work right after install (ddg / bing need no key). Once a DeepSeek credential is ready the default search leads with DeepSeek Search, which is **billed per request**. From DSH 0.3.0 the host's own DeepSeek authorization comes first (`ctx.deepseekAuth`: the API key or a DeepSeek account sign-in, either works), then the plugin's own key (the card's key field, a credentials reference or `DEEPSEEK_API_KEY`); 0.2.x hosts only have the latter, and `sources.status` says which one is used; put `deepseek` under `sources.disabled` to opt out. Exa, Jina, Bocha, GitHub and other keys are entered in the card's "Sources" group (stored in DSH Credentials and never read back).
+- **Defaults out of the box:** Jev is off by default (`evidence.jevMode: off`; evidence scoring uses the local rules and no model is called, no model key is needed); Bocha is used only when you configure a key. **Exception:** DeepSeek Search (the common, 常用, source; billed per request) leads the default order as soon as a DeepSeek credential resolves (on DSH 0.3.0 the host's sign-in or key; otherwise the settings key field, DSH credential `DEEPSEEK_API_KEY`, or the process environment); put `deepseek` under `sources.disabled` or write your own `engines` list to opt out.
 - **Optional dependencies**: the browser plugin `@anweat/dsh-browser` (`read.snapshot`, `read.fetch mode=playwright`, search-page platforms; an installed Chrome / Edge is used directly, no Chromium download); `npm i -g @jackwener/opencli@2` (1.8 and 2.x are supported, a 3.x is reported incompatible; install one copy only, the browser plugin and this plugin share it) plus its Browser Bridge extension (Xiaohongshu / Zhihu / Reddit / X / Weibo / Tieba / Douyin, using your everyday Chrome's login, see [Platform login](https://github.com/anweat/dsh-web-search-pro/blob/master/docs/guide/platform-login.md)); CLIs such as bili, yt-dlp and gh are detected by `sources.deps`.
 
 ## Quick examples

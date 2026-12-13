@@ -1,7 +1,8 @@
 {
   "name": "dsh-web-search-pro",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Enhanced, persistent web search plugin for DeepSeek Harness — multi-engine routing (DeepSeek/Exa/DDG/Bing/Jina + GitHub/B站/YouTube/V2EX/小红书/Twitter/Reddit/RSS), SQLite+LRU cache, userscript-style extraction, and Playwright rendering.",
+  "icon": "assets/icon.svg",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -19,11 +20,13 @@
       "default": "./lib/client.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "assets",
+    "locale",
     "catalog",
     "cordis.patch.yml",
     "README.md",
@@ -34,7 +37,8 @@
     "bin"
   ],
   "engines": {
-    "node": "^22.19 || >=24"
+    "node": "^22.19 || >=24",
+    "dsh": ">=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0"
   },
   "scripts": {
     "build": "node scripts/clean-lib.mjs && tsc -p tsconfig.json && tsdown",

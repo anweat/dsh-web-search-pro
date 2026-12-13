@@ -1,0 +1,5 @@
+# Plugin market index of anweat's DSH plugins: one npm package per line (see market/README.md).
+# npm is the source: every published version that declares dsh.bundle and is not deprecated is listed,
+# each with the engines.dsh range its manifest declares (or the conjunction of its dsh peers).
+dsh-web-search-pro
+@anweat/dsh-browser

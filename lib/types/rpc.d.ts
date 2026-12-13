@@ -12,6 +12,7 @@ import type { OverlayStore } from './overlay.ts';
 import type { PendingRestart } from './restart.ts';
 import { type StatusView } from './rpc-types.ts';
 import type { Store } from './store.ts';
+import type { LongOps } from './long-ops.ts';
 type Handler = (endpoint: string, payload: unknown, context?: {
     signal?: AbortSignal;
 }) => Promise<{
@@ -34,9 +35,11 @@ export interface RpcServices {
     overlay?: OverlayStore;
     /** Settings changed in the configuration that only take effect at the next start. */
     pendingRestart?: () => PendingRestart[];
+    /** Long operations the user may be waiting on (installs): the card shows a progress bar. */
+    longOps?: Pick<LongOps, 'view'>;
 }
 /** Readiness for the card, from the report `sources.status` is made of (local probes; never a search). */
-export declare function statusView(router: Pick<SearchRouter, 'providerReport'>, extras?: Pick<RpcServices, 'overlay' | 'pendingRestart'>): Promise<StatusView>;
+export declare function statusView(router: Pick<SearchRouter, 'providerReport'>, extras?: Pick<RpcServices, 'overlay' | 'pendingRestart' | 'longOps'>): Promise<StatusView>;
 /** The handler of the channel: `status`, `trial`, `overlay`, `overlay.revoke` and the `platforms.*` endpoints. A failure is a value (`ok: false`), never a throw into the transport. */
 export declare function createHandler(services: RpcServices): Handler;
 /** The part of the Host's `connection` service used here. */

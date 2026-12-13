@@ -198,12 +198,15 @@ export async function detectDeps(options: { config?: { cliAdapters?: unknown }; 
 }
 
 /** Run the install command for one backend + installer. */
+/** The longest one install command may run. */
+export const INSTALL_TIMEOUT_MS = 180_000
+
 export async function installDep(id: string, installer: string): Promise<{ code: number; stdout: string; stderr: string; timedOut: boolean }> {
   const dep = [...builtinDeps().map(b => ({ id: b.info.id, installs: b.info.installs })), ...EXTRA_DEPS].find(d => d.id === id)
   if (!dep) throw new Error('unknown dependency: ' + id)
   const target = dep.installs.find(i => i.installer === installer)
   if (!target) throw new Error('unknown installer ' + installer + ' for ' + id + '; try: ' + dep.installs.map(i => i.installer).join(', '))
-  return runCompound(target.command, 180_000)
+  return runCompound(target.command, INSTALL_TIMEOUT_MS)
 }
 
 async function runCompound(command: string, timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string; timedOut: boolean }> {

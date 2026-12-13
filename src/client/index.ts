@@ -14,6 +14,7 @@ import { SettingsCard } from './SettingsCard.tsx'
 import { en, zh } from './locales.ts'
 import { ensureStyles } from './styles.ts'
 import type { TrialRequest } from '../rpc-types.ts'
+import { syncedConfigOf } from './synced-config.ts'
 
 export const name = 'web-search-pro-client'
 export const inject = ['slots', 'locale', 'remote', 'remote.credentials', 'configForms']
@@ -43,12 +44,17 @@ export type SettingsCardProps = PropsLocale<typeof NS> & {
   runTrial: (request: TrialRequest) => void
   clearTrial: () => void
 }
-export function apply(ctx: Context): void {
+/**
+ * `config`: on DSH 0.3.0+ the running plugin's volatile settings, one live reference per field (synced plugin configuration); on
+ * 0.2.x nothing useful. The card works either way: configuration is always read and written through `configForms`, the synced
+ * values only tell the card when the running plugin's settings changed so its live readiness is read again.
+ */
+export function apply(ctx: Context, config?: unknown): void {
   ensureStyles()
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'web-search-pro: settings dictionaries')
 
   const form = ctx.configForms.get<Record<string, unknown>>('web-search-pro')
-  const controller = new WebSearchSettingsController(form, ctx)
+  const controller = new WebSearchSettingsController(form, ctx, syncedConfigOf(config))
   ctx.effect(() => () => { controller.dispose() }, 'web-search-pro: settings controller')
 
   // External bundles contribute configuration to their own Plugins detail

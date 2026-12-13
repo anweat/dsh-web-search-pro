@@ -17,7 +17,7 @@ import { fill, rowLabels, useOverriddenCount, type Card } from './field-rows.tsx
 import { AgentMark } from './agent-mark.tsx'
 import { customEntries, customRows, ORDER_PLATFORMS } from './order.ts'
 import { styles as css } from './styles.ts'
-import { Badge, Btn, Chips, Dialog, Fold, Group, Item, Row, Select, SubHead, TextInput, Toggle, UnitInput } from './ui-kit.tsx'
+import { Badge, Btn, Chips, Dialog, Fold, Group, Item, ProgressBar, Row, Select, SubHead, TextInput, Toggle, UnitInput } from './ui-kit.tsx'
 
 type Json = Record<string, unknown>
 
@@ -193,6 +193,9 @@ export function CliBody({ card, draft, check, disabled, onForm, onId, onJson, on
             <Btn disabled={disabled || !check.ok || trial.state === 'running'} onClick={onTrial} data="trial-run">{trial.state === 'running' ? t('cliTrialRunning') : t('cliTrialRun')}</Btn>
           </div>
           {!check.ok ? <p className={css.rowHint}>{t('cliTrialInvalid')}</p> : null}
+          {trial.state === 'running' && 'startedAt' in trial && trial.startedAt !== undefined
+            ? <ProgressBar data="trial" startedAt={trial.startedAt} budgetMs={trial.budgetMs ?? 31_000} label={t('cliTrialRunning')} text={(s, max) => fill(t('progressElapsed'), { s, max })} />
+            : null}
           <TrialOutput card={card} trial={trial} />
         </> : <p className={css.notice} role="note" data-wsp-trial-unavailable>{t('cliTrialUnavailable')}</p>}
       </div>
