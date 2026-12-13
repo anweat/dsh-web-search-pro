@@ -14,6 +14,7 @@
 - **`engines.dsh`：** `package.json` 加 `engines.dsh`，集中声明支持的宿主范围 `>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0`，与各 dsh peer 相同；peer 保留（0.2.0-rc.2 宿主不读 `engines.dsh`）。`test:peers` 检查 `engines.dsh` 存在、与每个受管 peer 一致、放行受支持基线、拒绝拒绝列表。
 - **插件市场：** 包里加 `locale/en.json`、`locale/zh.json`（插件市场显示的名称和简介）与 `assets/icon.svg`（`package.json` 的 `icon`）；仓库新增 [`market/`](market/README.md)：用上游参考生成器生成的索引 `market/index.json`，列出 dsh-web-search-pro 与 `@anweat/dsh-browser` 在 npm 上的各版本及其 `engines.dsh`，可在 DSH 0.3.0 的“自定义插件索引”里以 Git 来源添加。
 - **文档：** README（中英文）、`docs/guide/settings-panel.md` 等按 DSH 0.3.0 界面改写：设置卡片在插件详情页；DeepSeek 凭据顺序；实时同步与进度条。
+- **真实宿主验证（隔离 `DSH_HOME`）：** 0.3.0-rc.1 上凭据来源、卡片实时同步、试运行进度条、插件市场添加索引并从 npm 安装 `@anweat/dsh-browser` 都通过；0.2.2-rc.5 上回落到插件 key。用宿主凭据真的请求 DeepSeek、账号登录、安装依赖的进度条没有实测。记录见 [docs/validation/2026-12-13-wsp-0.3.1.md](docs/validation/2026-12-13-wsp-0.3.1.md)。
 
 ## 0.3.0（2026-12-13）
 

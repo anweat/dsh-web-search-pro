@@ -13,16 +13,16 @@
 
 DSH 0.3.0 起，插件市场在实验性插件里：
 
-1. `插件 → 实验性插件`，启用“自定义插件索引”（`@deepseek-ai/dsh-experimental-plugin-market-bundle`）。
-2. 打开它的“发现”页，点“添加索引源”，填：
+1. `插件 → 实验性插件 → 自定义插件索引`（`@deepseek-ai/dsh-experimental-plugin-market-bundle`），打开详情页里的开关。
+2. 插件页多出“发现”标签，点“添加索引源”，填：
 
    ```text
    git+https://github.com/anweat/dsh-web-search-pro.git?path=market%2Findex.json
    ```
 
-   这是 Git 来源：宿主直接从仓库的默认分支读 `market/index.json`，不需要 GitHub Pages。要固定到某个分支或 tag，加 `&ref=<名字>`。
+   这是 Git 来源：宿主从仓库的默认分支读 `market/index.json`（GitHub 仓库走 `raw.githubusercontent.com`），不需要 GitHub Pages。要固定到某个分支或 tag，加 `&ref=<名字>`，名字里的 `/` 写成 `%2F`。
 
-3. 列表里会出现两个插件，选版本安装。宿主只列出与自己版本相符的版本。
+3. 列表里出现两个插件，点“安装”，确认后从 npm 安装；装完点“立即启用”。每个版本带 `engines.dsh`，宿主据此判断兼容性。
 
 ## 重新生成
 
