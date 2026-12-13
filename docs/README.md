@@ -31,6 +31,10 @@
 | [RESEARCH.md](./dev/RESEARCH.md) | 调研记录（MediaCrawler / Agent-Reach / 脚本猫油猴 / opencli / playwright / DSH 机制 / dsh-plugin 社区 / 中文社区平台） |
 | [overlay-design.md](./dev/overlay-design.md) | agent 覆盖层设计 |
 
+## 宿主升级分析
+
+- [dsh-0.3.0-analysis.md](./dsh-0.3.0-analysis.md)：DSH 0.3.0 相对 0.2.2 的破坏性变更、新特性，本插件的适配与跟进建议。
+
 ## validation/：验证记录（原样保留）
 
 [validation/](./validation/) 下是各版本的真实宿主验证、CLI 实测与陪测清单。
