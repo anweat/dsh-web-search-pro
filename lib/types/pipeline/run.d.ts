@@ -16,6 +16,7 @@
  * @module web-search-pro/pipeline/run
  */
 import type { SourcePolicy } from '../config-enums.ts';
+import type { LoginSuggestion } from '../engine-error.ts';
 import { type ProviderOutput, type ProviderSource } from './candidates.ts';
 import { type SplitOptions } from './blocks.ts';
 import { type CompiledQuery } from './compile.ts';
@@ -33,6 +34,9 @@ export interface CallOptions {
         authProfile?: string;
         rulePack?: string;
     };
+    login?: {
+        scope?: string[];
+    };
 }
 export interface ProviderCall {
     id: string;
@@ -45,18 +49,21 @@ export type ProviderOutcome = {
     state: 'ok';
     sources: readonly ProviderSource[]; /** The backend of a platform chain that answered. */
     backend?: string; /** The engine's own remarks (a query it had to cut, results it dropped); they reach the pack notes. */
-    notes?: readonly string[];
+    notes?: readonly string[]; /** Login problems met on the way (a profile failed over); shown before the pack. */
+    loginSuggestions?: readonly LoginSuggestion[];
 }
 /** `detail` carries the provider's own explanation of an empty answer (e.g. a login hint), when it gave one. */
  | {
     state: 'empty';
     detail?: string;
+    loginSuggestions?: readonly LoginSuggestion[];
 } | {
     state: 'skipped';
     reason: string;
 } | {
     state: 'error';
-    message: string;
+    message: string; /** The login problems the platform met (shown before everything else). */
+    loginSuggestions?: readonly LoginSuggestion[];
 };
 /** A page as S5 needs it: text, plus ready-made blocks when the caller already split it. */
 export interface PageInput {
@@ -113,6 +120,8 @@ export interface PipelineOptions {
     perProviderCount?: number;
     /** Options added to every call of a provider, by provider id (the platform's `url`, `authProfile`, `rulePack`). */
     providerOptions?: Readonly<Record<string, CallOptions>>;
+    /** Options added to the calls of every provider (the call's `loginScope`); `providerOptions` of the provider win. */
+    commonOptions?: CallOptions;
     /** Kept candidates whose pages are read (default `task.budget.fetchTopK`, else 4). */
     fetchTopK?: number;
     fetchConcurrency?: number;
@@ -181,6 +190,14 @@ export interface PipelineResult {
             control: number;
         }[];
     };
+    /** Login problems the providers of this run met (never stored with the pack). */
+    loginSuggestions?: LoginSuggestion[];
+}
+/** Every provider the run asked failed (errors, not empty answers). `failedIds` are the providers that did. */
+export declare class AllProvidersFailedError extends Error {
+    readonly failedIds: readonly string[];
+    readonly loginSuggestions: readonly LoginSuggestion[];
+    constructor(message: string, failedIds: readonly string[], loginSuggestions?: readonly LoginSuggestion[]);
 }
 export declare function runPipeline(task: TaskSpec, deps: PipelineDeps, options?: PipelineOptions): Promise<PipelineResult>;
 /** What a follow-up search round needs: the gap needs and the request budget of the whole task. */

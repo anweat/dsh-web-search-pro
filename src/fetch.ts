@@ -15,6 +15,9 @@ import { LruCache } from './memory-cache.ts'
 import { assertSafePublicUrl } from './safe-http.ts'
 import { SingleFlight } from './singleflight.ts'
 import { deepseekFetchPage, type DeepSeekFetchAccess } from './providers/deepseek.ts'
+import { ownRuntimeOf } from './own/runtime.ts'
+import { readOwn } from './own/run.ts'
+import { requireDirection, type OwnPlatform } from './own/model.ts'
 
 export type FetchMode = 'auto' | 'jina' | 'http' | 'playwright' | 'deepseek'
 
@@ -180,8 +183,11 @@ const ESCALATE_CLASSES: ReadonlySet<PageClass> = new Set<PageClass>(['shell', 'j
 /** Preference among attempts that did not produce content: the more informative one wins. */
 const CLASS_RANK: Record<PageClass, number> = { content: 0, shell: 1, login_wall: 2, js_shell: 3, captcha: 4, error: 5 }
 
-/** Validate and normalize a URL for fetching. */
-export function normalizeUrl(raw: string): string {
+/**
+ * Validate and normalize a URL for fetching. `allowPrivate` skips only the private-target check: it is for a page of an own platform with a
+ * login file (platforms.*), which the browser reads with that login and this process never requests itself.
+ */
+export function normalizeUrl(raw: string, allowPrivate = false): string {
   const trimmed = raw.trim()
   if (!/^https?:\/\//i.test(trimmed)) {
     throw new Error('url must be an http(s) URL')
@@ -191,6 +197,10 @@ export function normalizeUrl(raw: string): string {
     parsed = new URL(trimmed)
   } catch {
     throw new Error('url is not a valid URL')
+  }
+  if (allowPrivate) {
+    if (parsed.username || parsed.password) throw new Error('URL credentials are not allowed')
+    return parsed.href
   }
   return assertSafePublicUrl(parsed).href
 }
@@ -237,19 +247,26 @@ export class FetchService {
   }
 
   async fetchPage(url: string, opts: FetchOptions): Promise<FetchResult> {
-    const normalized = normalizeUrl(url)
+    // A page on the domains of an own platform follows that platform's rate; with a login file it is read by the browser only (never by Jina or a
+    // plain request, which would send the address out or go without the login), so the private-target check of this process does not apply to it.
+    const own = ownRuntimeOf(this.store).platforms.forUrl(normalizeUrl(url, true))?.platform
+    // Nothing of an own platform is read before the user's direction points are recorded.
+    if (own) requireDirection(own)
+    const ownLogin = own?.authProfile !== undefined
+    if (ownLogin && opts.mode !== 'auto' && opts.mode !== 'playwright') throw new Error(url + ' belongs to the own platform ' + own!.id + ' and is read through the browser with its login file: use mode auto or playwright')
+    const normalized = normalizeUrl(url, ownLogin)
     const maxChars = Math.min(Math.max(opts.maxChars, 1_000), FETCH_HARD_MAX_CHARS)
     const offset = Math.max(Math.floor(opts.offset ?? 0), 0)
     // Backends read at least FETCH_STORE_CHARS (the snapshot `offset` continues from), more when the window needs it.
     const readCap = Math.min(Math.max(offset + maxChars, FETCH_STORE_CHARS), FETCH_HARD_MAX_CHARS)
     const memoryKey = ['page', normalized, opts.mode, opts.persist ? 'persist' : 'ephemeral'].join('|')
-    const run = (signal: AbortSignal | undefined): Promise<FetchResult> => this.runFetch(normalized, readCap, offset + maxChars, memoryKey, opts, signal)
+    const run = (signal: AbortSignal | undefined): Promise<FetchResult> => this.runFetch(normalized, readCap, offset + maxChars, memoryKey, opts, signal, own)
     const full = opts.fresh ? await run(opts.signal) : await this.flights.do(memoryKey + '|' + readCap, run, opts.signal)
     return sliceFetchResult(full, offset, maxChars)
   }
 
   /** Fetch (or serve from cache) the WHOLE page text up to `readCap`; callers slice their window out of it. */
-  private async runFetch(normalized: string, maxChars: number, needEnd: number, memoryKey: string, callerOpts: FetchOptions, signal: AbortSignal | undefined): Promise<FetchResult> {
+  private async runFetch(normalized: string, maxChars: number, needEnd: number, memoryKey: string, callerOpts: FetchOptions, signal: AbortSignal | undefined, own?: OwnPlatform): Promise<FetchResult> {
     // Backends see the shared flight signal, not one waiter's own.
     const opts: FetchOptions = { ...callerOpts, signal }
 
@@ -283,6 +300,14 @@ export class FetchService {
       }
     }
 
+    // Past the cache: this one goes to the site. An own platform lets it through under its rate (one at a time unless the user decided otherwise).
+    const runtime = ownRuntimeOf(this.store)
+    const ticket = own ? await runtime.gate.acquire(own.id, own.rate, signal) : undefined
+    try { return await this.fetchBackends(normalized, maxChars, memoryKey, opts, own) } finally { ticket?.release() }
+  }
+
+  /** The backends of one fetch (the part of {@link runFetch} that talks to the page's site), for `own` the browser with its login file only. */
+  private async fetchBackends(normalized: string, maxChars: number, memoryKey: string, opts: FetchOptions, own: OwnPlatform | undefined): Promise<FetchResult> {
     const rules = mergedRules(this.store)
     const attempts: FetchAttempt[] = []
     const tried: { result: FetchResult; cls: PageClass }[] = []
@@ -301,18 +326,27 @@ export class FetchService {
     }
     const hasContent = (): boolean => tried.some(t => t.cls === 'content')
 
+    const ownLogin = own?.authProfile !== undefined
+    if (ownLogin) {
+      // Not wrapped in `attempt`: a login that is gone or a rate limit must reach the caller as itself, not as one failed backend among others.
+      const page = await readOwn({ runtime: ownRuntimeOf(this.store), browser: this.getBrowser() }, own!, normalized, rules, maxChars, opts.signal, text => classifyPage(text) === 'login_wall')
+      const cls = classifyPage(page.text)
+      tried.push({ result: { url: normalized, ...page.title ? { title: page.title } : {}, text: page.note ? page.note + '\n\n' + page.text : page.text, source: 'playwright', fromCache: false }, cls })
+      attempts.push({ source: 'playwright', class: cls, chars: page.text.length })
+    } else {
     if (opts.mode === 'auto' || opts.mode === 'jina') await attempt('jina', () => this.fetchJina(normalized, opts, maxChars))
     if (opts.mode === 'http' || (opts.mode === 'auto' && !hasContent())) await attempt('http', () => this.fetchHttp(normalized, opts, maxChars, rules))
 
     // DeepSeek Fetch API (paid, off unless `deepseekFetch`): explicit `mode: deepseek`, or in auto mode when the free backends found no content.
     if (opts.mode === 'deepseek' || (opts.mode === 'auto' && this.cfg().deepseekFetch === true && !hasContent())) await attempt('deepseek', () => this.fetchDeepSeek(normalized, opts, maxChars))
+    }
 
     // Browser render: an explicit request always; auto only when nothing usable came back (no result at all, or only
     // a shell / JS stub / login wall that a real browser may see through). It is optional and never installed here.
     let browserNote = ''
     const best = (): { result: FetchResult; cls: PageClass } | undefined => [...tried].sort((x, y) => CLASS_RANK[x.cls] - CLASS_RANK[y.cls] || y.result.text.length - x.result.text.length)[0]
     const escalate = opts.mode === 'auto' && (best() === undefined || ESCALATE_CLASSES.has(best()!.cls))
-    if (opts.mode === 'playwright' || escalate) {
+    if (!ownLogin && (opts.mode === 'playwright' || escalate)) {
       if (this.cfg().playwright?.enabled === false) {
         if (opts.mode === 'playwright') throw new Error('playwright backend is disabled in config')
       } else {
@@ -334,6 +368,11 @@ export class FetchService {
       throw new Error('all fetch backends failed for ' + normalized + browserNote + (renderFailure ? ' (browser render failed: ' + renderFailure.detail + ')' : ''))
     }
     const result: FetchResult = { ...chosen.result, attempts }
+    // An own platform read without a login file still follows its rate: a 429 / 503 starts the back-off like a search would.
+    if (own && !ownLogin && (result.statusCode === 429 || result.statusCode === 503)) {
+      const { backoffMs } = ownRuntimeOf(this.store).recordRateLimit(own.id, { status: result.statusCode, detail: 'read.fetch' })
+      attempts.push({ source: 'http', class: 'error', detail: own.name + ' 限流（HTTP ' + result.statusCode + '），已退避 ' + Math.round(backoffMs / 1000) + ' 秒；请和用户商量访问节奏后用 platforms.rate 设定' })
+    }
 
     // P1-3: flag pages that are not content (navigation/JS/form shell, login wall, captcha, error page) so the
     // model knows there is no data here and should follow the pointers instead of re-fetching the same page.

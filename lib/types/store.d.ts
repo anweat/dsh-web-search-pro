@@ -101,6 +101,14 @@ export interface EvidenceRunRow {
     packJson: string;
     createdAt: string;
 }
+/** One stored version of an own platform document (see src/own/platforms.ts). */
+export interface PlatformVersionRow {
+    id: string;
+    version: number;
+    doc: string;
+    note: string | null;
+    createdAt: string;
+}
 /** Persistence health counters; never throws, safe to read after close. */
 export interface StoreDiagnostics {
     closed: boolean;
@@ -352,4 +360,16 @@ export declare class Store {
     listRules(): RuleRecord[];
     upsertRule(hostname: string, content: string, remove?: string): void;
     removeRule(hostname: string): boolean;
+    /** The newest version of every own platform, by id. */
+    platformsLatest(): PlatformVersionRow[];
+    /** One version of an own platform (the newest when `version` is omitted). */
+    platformVersion(id: string, version?: number): PlatformVersionRow | undefined;
+    /** The versions kept for one platform, newest first (without the documents). */
+    platformHistory(id: string, limit?: number): Omit<PlatformVersionRow, 'doc'>[];
+    /** Stores `doc` as the next version of `id` and returns its number. Only the newest `keep` versions stay. */
+    platformAppend(id: string, doc: string, note: string | undefined, keep?: number): number;
+    /** Removes an own platform with its history and run-time state. */
+    platformDelete(id: string): boolean;
+    platformStateGet(id: string): string | undefined;
+    platformStateSet(id: string, state: string): void;
 }

@@ -13,6 +13,7 @@ import { shapeSources } from '../util.ts';
 import { type TaskInput } from './task.ts';
 import type { EvidencePack } from './types.ts';
 import type { ProviderRegistry } from '../providers/registry.ts';
+import type { LoginSuggestion } from '../engine-error.ts';
 export interface EvidenceRequest extends TaskInput {
     /** Explicit engine ids (tool `engines`). */
     engines?: string[] | undefined;
@@ -28,9 +29,12 @@ export interface EvidenceRequest extends TaskInput {
     } | undefined;
     /**
      * An explicit platform source that cannot run (missing browser / login / CLI / token, cooling down) is an error naming
-     * what is missing. With `allowFallback` the profile's web engines are searched instead and the pack says so.
+     * what is missing. With `allowFallback` the profile's web engines are searched instead and the pack says so; the same when the
+     * platform ran and every explicit provider failed (not for an empty answer, an abort, or a spent deadline).
      */
     allowFallback?: boolean | undefined;
+    /** Browser login profiles (ids) the platform searches of this run may use. */
+    loginScope?: string[] | undefined;
     /** `sources` entries to return. */
     count: number;
     signal?: AbortSignal | undefined;
@@ -56,7 +60,8 @@ export interface EvidenceServiceDeps {
 /** Pack as returned by the tool: `sources` shaped like every other exit. */
 export type EvidenceOutput = Omit<EvidencePack, 'sources'> & {
     sources: ReturnType<typeof shapeSources>;
-    fromCache: false;
+    fromCache: false; /** Login problems the platforms of this search met; shown before the pack. */
+    loginSuggestions?: LoginSuggestion[];
 };
 export declare const PAGE_MAX_CHARS = 60000;
 export declare class EvidenceService {

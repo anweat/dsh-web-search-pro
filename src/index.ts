@@ -109,7 +109,7 @@ export function apply(ctx: Context, config: Config): void {
   const fetchSvc = new FetchService(store, dynamic, getBrowser, () => router.deepseekAccess())
 
   //    The settings card's private RPC channel (live readiness, "Try it" of a custom CLI); only where the Host has the transport.
-  registerRpc(ctx, { router, dynamic, overlay, pendingRestart: pending })
+  registerRpc(ctx, { router, store, dynamic, overlay, pendingRestart: pending })
 
   // 5. Tools: `web_index` + `web_call` (or one tool per action with toolSurface=flat). The bundled
   //    `dsh-web-search-pro` skill is registered only when the Host has a skill registry. It must not be

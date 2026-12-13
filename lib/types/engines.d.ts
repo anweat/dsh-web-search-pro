@@ -7,10 +7,11 @@
 import type { WebSearchSource, WebRuntime } from '@deepseek-ai/dsh-web';
 import { runCli } from './util.ts';
 import type { BrowserService } from './browser-service.ts';
+import type { OwnRuntime } from './own/runtime.ts';
 import { type BrowserMethod } from './browser-access.ts';
 import type { CustomPlatformSpec } from './config.ts';
 import { type ExaSearchRequest } from './exa-client.ts';
-import { EngineError } from './engine-error.ts';
+import { EngineError, type LoginSuggestion } from './engine-error.ts';
 /**
  * A source row as an engine returns it: the host's `WebSearchSource` plus the provider's own quality signals, when it has any
  * (DeepSeek Search: `rerank_score` 0..3 and `authority` 0..4). They travel with the row as source metadata and are one small
@@ -38,6 +39,10 @@ export interface SearchOutcome {
     backend?: string;
     /** Short notes for the caller: backends skipped on the way, results dropped. */
     notes?: string[];
+    /** The browser login profile that produced the result (an opencli platform search that ran under a login plan); it keys the cache. */
+    loginProfile?: string;
+    /** Login problems met on the way on the platforms of this search (a profile skipped or failed over); shown before the results. */
+    loginSuggestions?: LoginSuggestion[];
 }
 export interface Engine {
     id: string;
@@ -77,6 +82,10 @@ export interface EngineSearchOptions {
     };
     /** Feed URL of the `rss` platform (it has no fixed endpoint). */
     url?: string;
+    /** Login profiles the caller allows platform searches to use (`loginScope`); absent = the browser's own choice. */
+    login?: {
+        scope?: string[];
+    };
 }
 export { EngineError };
 /** One metered request of a non-model provider (Bocha search): counted in the usage ledger, tokens n/a, price unknown. */
@@ -130,6 +139,8 @@ export interface EngineDeps {
     cliEnv?: Readonly<Record<string, string>>;
     enableCli: boolean;
     opencliEnabled: boolean;
+    /** Chrome profile OpenCLI drives (`--profile`), from the `opencliProfile` setting. */
+    opencliProfile?: string;
     agentReachEnabled: boolean;
     allowProxyFakeIp: boolean;
     /** Browser service (dsh-browser, optional) for Playwright platform search + bundled opencli; resolved per call. */
@@ -143,6 +154,8 @@ export interface EngineDeps {
     }>;
     /** User-defined custom platforms (settings.yaml `customPlatforms`). */
     customPlatforms?: Record<string, CustomPlatformSpec>;
+    /** The own platforms (platforms.*) of this plugin: their store, rate gate and run-time state. */
+    own?: OwnRuntime;
     /** True when this call originates from the ctx.web provider (avoid seam recursion). */
     skipSeam: boolean;
 }

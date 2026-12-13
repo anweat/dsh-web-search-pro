@@ -10,8 +10,13 @@
  * it consists solely of labels from `UI_LABELS` (so `CJS MJS` goes, a sentence
  * that merely contains the word "copy" stays); lines with digits are never
  * labels; fenced code blocks are left untouched.
+ *
+ * Before that, {@link cleanExcerptText} turns inline HTML into plain text (see
+ * markup.ts) unless the page is a plain-text source.
  * @module web-search-pro/pipeline/clean
  */
+
+import { stripMarkup } from './markup.ts'
 
 /** Standalone UI labels, lower-cased; matching is case-insensitive and ignores surrounding whitespace / trailing colon. */
 export const UI_LABELS: ReadonlySet<string> = new Set([
@@ -64,4 +69,14 @@ export function stripUiNoise(text: string): string {
     out.push(line.replace(/\s+$/, ''))
   }
   return out.join('\n').trim()
+}
+
+export interface ExcerptSource {
+  /** The page is plain text or source code (see `isPlainTextUrl`): `<...>` and `&...;` in it are content, not markup. */
+  plainText?: boolean
+}
+
+/** The text excerpts are cut from: inline HTML stripped (unless `plainText`), then UI-label lines dropped. */
+export function cleanExcerptText(text: string, source: ExcerptSource = {}): string {
+  return stripUiNoise(source.plainText ? text : stripMarkup(text))
 }

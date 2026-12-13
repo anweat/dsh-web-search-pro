@@ -19,6 +19,8 @@ export interface IndexEnvironment {
   skillAvailable: boolean
   /** The dsh-browser service is present and complete. */
   browserReady: boolean
+  /** One line per own platform (platforms.*), shown at the root and in the `platforms` group. */
+  ownPlatforms?: readonly string[]
 }
 
 /** The fallback guide shown at the root when no skill service is present (kept under ~300 tokens). */
@@ -78,6 +80,7 @@ export function renderRoot(env: IndexEnvironment): string {
     `  ${CALL_TOOL}({action:"search.run",args:{query:"...",task:"one-sentence goal",profile:"docs_code"}})  // evidence pack; omit task/profile for a plain list`,
     `  ${CALL_TOOL}({action:"read.fetch",args:{url:"https://...",offset:20000}})  // offset only to continue a truncated page`,
   )
+  if (env.ownPlatforms?.length) lines.push('Own platforms (platforms.guide <id> before using one):', ...env.ownPlatforms.map(entry => '  ' + entry))
   lines.push('Old tool names no longer exist: ' + legacyLine() + '.')
   const note = blockedLine(blocked)
   if (note) lines.push(note)
@@ -88,7 +91,7 @@ export function renderRoot(env: IndexEnvironment): string {
 export function renderGroup(group: string, env: IndexEnvironment): string {
   if (!isActionGroup(group)) return `Unknown group "${group}". Groups: ${ACTION_GROUPS.join(', ')}.`
   const { usable, blocked } = split(actionsInGroup(group), env)
-  const lines = [`${group} - ${GROUP_SUMMARIES[group]}`, ...usable.map(line)]
+  const lines = [`${group} - ${GROUP_SUMMARIES[group]}`, ...usable.map(line), ...group === 'platforms' && env.ownPlatforms?.length ? ['Own platforms:', ...env.ownPlatforms.map(entry => '  ' + entry)] : []]
   const note = blockedLine(blocked)
   if (note) lines.push(note)
   return lines.join('\n')

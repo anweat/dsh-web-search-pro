@@ -8,14 +8,21 @@
 import type { WebSearchResult, WebSearchSource, WebRuntime } from '@deepseek-ai/dsh-web'
 import { httpGet, runCli, jsYaml, stripTags, capText, decodeRedirectUrl } from './util.ts'
 import type { BrowserService } from './browser-service.ts'
+import type { OwnRuntime } from './own/runtime.ts'
 import { browserGap, requireBrowser, type BrowserMethod } from './browser-access.ts'
 import { PLATFORM_SEARCH_SPECS, parseCookieString, type PlatformSearchSpec } from './platform-search.ts'
 import type { CustomPlatformSpec } from './config.ts'
 import { ExaClient, type ExaSearchRequest } from './exa-client.ts'
-import { EngineError } from './engine-error.ts'
+import { describeFailure, EngineError, type LoginSuggestion } from './engine-error.ts'
+import { sourcesOfSearchPage } from './search-page.ts'
 import { cliSpecEngine, specEnv } from './cli/engine.ts'
 import { builtinSpecById } from './cli/builtin-specs.ts'
-import { buildArgv, missingEnv, parseCliOutput } from './cli/runner.ts'
+import { buildArgv, failureEnvelope, mapToolFailure, missingEnv, parseCliOutput } from './cli/runner.ts'
+import { OPENCLI_ERROR_CODES, NOT_LOGGED_IN as OPENCLI_NOT_LOGGED_IN } from './cli/opencli.ts'
+import type { ResolvedLogin } from './login-profile.ts'
+import { browserHasProfiles, LOGIN_PROFILES_HINT, profileDisconnectedProblem, profileLoginHint, runWithLogin } from './login-profile.ts'
+import { classifyOpencliConnect, opencliProfileArgs, opencliProfileProblem } from './cli/opencli-profile.ts'
+import { SAVE_LOGIN_COMMAND } from './login-script.ts'
 
 /**
  * A source row as an engine returns it: the host's `WebSearchSource` plus the provider's own quality signals, when it has any
@@ -45,6 +52,10 @@ export interface SearchOutcome {
   backend?: string
   /** Short notes for the caller: backends skipped on the way, results dropped. */
   notes?: string[]
+  /** The browser login profile that produced the result (an opencli platform search that ran under a login plan); it keys the cache. */
+  loginProfile?: string
+  /** Login problems met on the way on the platforms of this search (a profile skipped or failed over); shown before the results. */
+  loginSuggestions?: LoginSuggestion[]
 }
 
 export interface Engine {
@@ -76,6 +87,8 @@ export interface EngineSearchOptions {
   browser?: { authProfile?: string; rulePack?: string }
   /** Feed URL of the `rss` platform (it has no fixed endpoint). */
   url?: string
+  /** Login profiles the caller allows platform searches to use (`loginScope`); absent = the browser's own choice. */
+  login?: { scope?: string[] }
 }
 
 export { EngineError }
@@ -124,6 +137,8 @@ export interface EngineDeps {
   cliEnv?: Readonly<Record<string, string>>
   enableCli: boolean
   opencliEnabled: boolean
+  /** Chrome profile OpenCLI drives (`--profile`), from the `opencliProfile` setting. */
+  opencliProfile?: string
   agentReachEnabled: boolean
   allowProxyFakeIp: boolean
   /** Browser service (dsh-browser, optional) for Playwright platform search + bundled opencli; resolved per call. */
@@ -132,6 +147,8 @@ export interface EngineDeps {
   platformRules?: Record<string, { item: string; title: string; link: string; text?: string }>
   /** User-defined custom platforms (settings.yaml `customPlatforms`). */
   customPlatforms?: Record<string, CustomPlatformSpec>
+  /** The own platforms (platforms.*) of this plugin: their store, rate gate and run-time state. */
+  own?: OwnRuntime
   /** True when this call originates from the ctx.web provider (avoid seam recursion). */
   skipSeam: boolean
 }
@@ -561,6 +578,62 @@ export const OPENCLI_PLATFORMS: Record<string, string> = {
   facebook: 'facebook',
 }
 
+function profileFailure(message: string): EngineError {
+  const error = new EngineError(message, 'ENGINE_UNAVAILABLE', false)
+  error.loginOutcome = 'profile_disconnected'
+  return error
+}
+
+/** The failure of one opencli search through the browser service, as the error the chain reports (the login outcome rides on it). */
+async function opencliFailure(browser: BrowserService, platform: string, login: ResolvedLogin, res: { code: number; stdout: string; stderr: string }): Promise<EngineError> {
+  const msg = res.stderr.trim() || res.stdout.trim() || 'exit ' + res.code
+  // Several Chrome profiles connected with none chosen, or the chosen one not connected: say that, not "browser session connected?".
+  const profile = classifyOpencliConnect(msg)
+  if (profile) {
+    const own = profile.kind === 'profile_disconnected' && login.source === 'browser' && login.profile ? profileDisconnectedProblem(login, platform) : profile
+    const hint = own.hint.includes('loginProfiles') || !(await browserHasProfiles(browser, login)) ? own.hint : own.hint + LOGIN_PROFILES_HINT
+    return profileFailure('opencli ' + platform + ' search failed: ' + own.message.replace(/^opencli: /, '') + '（' + hint + '）')
+  }
+  // The tool's own error code says more than the exit code: a login that is gone, a risk control, a rate limit.
+  const mapped = mapToolFailure(OPENCLI_ERROR_CODES, res, { bins: ['opencli'], env: {} })
+  const lower = (res.stderr + '\n' + res.stdout).toLowerCase()
+  const notLoggedIn = mapped?.code === 'CLI_NOT_LOGGED_IN' || (!mapped && OPENCLI_NOT_LOGGED_IN.some(pattern => lower.includes(pattern)))
+  if (notLoggedIn) {
+    const error = new EngineError('opencli ' + platform + ' search failed: not logged in（' + (login.profile ? profileLoginHint(login.profile, platform) : '在 opencli 驱动的 Chrome 里登录该站点后重试') + '）', 'ENGINE_UNAVAILABLE', false)
+    error.loginOutcome = 'needs_login'
+    return error
+  }
+  // A block or a rate limit the tool named is said as such (the generic text would send the user to check the bridge).
+  const named = mapped?.loginOutcome === 'blocked' || mapped?.loginOutcome === 'rate_limited'
+  const error = new EngineError(named ? 'opencli ' + platform + ' search failed: ' + describeFailure(mapped) : 'opencli ' + platform + ' search failed (browser session connected?): ' + msg.slice(0, 200), 'ENGINE_UNAVAILABLE', false)
+  // Not reported as a login fact unless the tool said so itself.
+  if (mapped?.loginOutcome) error.loginOutcome = mapped.loginOutcome
+  else if (mapped?.code === 'ENGINE_EMPTY') error.loginOutcome = mapped.outcome === 'empty_unconfirmed' ? 'empty_unconfirmed' : 'ok'
+  return error
+}
+
+/** Options of a warm search: a persistent site session in a background window (this route has no silent-option probe: the browser's plan decides). */
+const WARM_ARGS = ['--window', 'background', '--site-session', 'persistent'] as const
+
+async function runOpencliSearch(browser: BrowserService, platform: string, adapter: string, login: ResolvedLogin, query: string, count: number, signal: AbortSignal | undefined, warm = false): Promise<WebSearchSource[]> {
+  const res = await browser.opencli([...login.rootArgs, adapter, 'search', query, '-f', 'yaml', ...warm ? WARM_ARGS : []], { timeoutMs: 45_000, signal })
+  if (res.code !== 0 || failureEnvelope(res.stdout)) throw await opencliFailure(browser, platform, login, res)
+  let rows: any[] = []
+  try {
+    const parsed = jsYaml.load(res.stdout)
+    rows = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? Object.values(parsed as Record<string, unknown>).find(Array.isArray) as any[] ?? [] : [])
+  } catch {
+    try { rows = JSON.parse(res.stdout) as any[] } catch { /* fallthrough */ }
+  }
+  const sources: WebSearchSource[] = rows.slice(0, count).map((r: any) => ({
+    url: String(r.url ?? r.link ?? r.href ?? ''),
+    ...(r.title ?? r.name ?? r.text) ? { title: String(r.title ?? r.name ?? r.text ?? '') } : {},
+    ...(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user) ? { snippet: capText(String(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user ?? ''), 400) } : {},
+  })).filter(s => /^https?:\/\//i.test(s.url))
+  if (!sources.length) throw new EngineError('opencli ' + platform + ' returned no parseable results', 'ENGINE_EMPTY', false)
+  return sources
+}
+
 export function opencliEngine(platform: string, deps: EngineDeps): Engine {
   const adapter = OPENCLI_PLATFORMS[platform]
   return {
@@ -568,28 +641,29 @@ export function opencliEngine(platform: string, deps: EngineDeps): Engine {
     label: 'OpenCLI ' + platform,
     needsBrowser: 'opencli',
     available: () => deps.enableCli && deps.opencliEnabled && !!adapter && !browserGap(deps.browser, 'opencli', ''),
-    async search(query, count, signal) {
+    async search(query, count, signal, options) {
       if (!adapter) throw new EngineError('opencli bundled backend unavailable for ' + platform, 'ENGINE_UNAVAILABLE', false)
       const browser = requireBrowser(deps.browser, 'opencli', 'opencli ' + platform + ' search')
-      const res = await browser.opencli([adapter, 'search', query, '-f', 'yaml'], { timeoutMs: 45_000, signal })
-      if (res.code !== 0) {
-        const msg = res.stderr.trim() || res.stdout.trim() || 'exit ' + res.code
-        throw new EngineError('opencli ' + platform + ' search failed (browser session connected?): ' + msg.slice(0, 200), 'ENGINE_UNAVAILABLE', false)
-      }
-      let rows: any[] = []
-      try {
-        const parsed = jsYaml.load(res.stdout)
-        rows = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? Object.values(parsed as Record<string, unknown>).find(Array.isArray) as any[] ?? [] : [])
-      } catch {
-        try { rows = JSON.parse(res.stdout) as any[] } catch { /* fallthrough */ }
-      }
-      const sources: WebSearchSource[] = rows.slice(0, count).map((r: any) => ({
-        url: String(r.url ?? r.link ?? r.href ?? ''),
-        ...(r.title ?? r.name ?? r.text) ? { title: String(r.title ?? r.name ?? r.text ?? '') } : {},
-        ...(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user) ? { snippet: capText(String(r.description ?? r.snippet ?? r.desc ?? r.author ?? r.user ?? ''), 400) } : {},
-      })).filter(s => /^https?:\/\//i.test(s.url))
-      if (!sources.length) throw new EngineError('opencli ' + platform + ' returned no parseable results', 'ENGINE_EMPTY', false)
-      return { sources }
+      const profileProblem = opencliProfileProblem(deps.opencliProfile)
+      if (profileProblem) throw new EngineError('opencli ' + platform + ' search not run: ' + profileProblem + '（在 wsp 设置 `opencliProfile` 里改正，或留空）', 'ENGINE_UNAVAILABLE', false)
+      // `--profile` is a root option: it goes before the adapter name. One shared loop (login-profile.ts) picks the profile(s):
+      // the setting, else the browser's login plan (candidates, failover, site turn), else the browser's rule for the platform.
+      const { value, notes, profile, suggestions } = await runWithLogin({
+        browser, platform, setting: deps.opencliProfile, scope: options?.login?.scope, signal,
+        run: (login, warm) => runOpencliSearch(browser, platform, adapter, login, query, count, signal, warm),
+        // The browser already knows this profile is not connected: fail at once instead of waiting for the extension (nothing to report).
+        disconnected: login => {
+          const problem = profileDisconnectedProblem(login, platform)
+          return profileFailure('opencli ' + platform + ' search failed: ' + problem.message.replace(/^opencli: /, '') + '（' + problem.hint + '）')
+        },
+        busy: (message, hint) => new EngineError('opencli ' + platform + ' search failed: ' + message + '（' + hint + '）', 'ENGINE_UNAVAILABLE', true),
+        exhausted: (message, hint, outcome) => {
+          const error = new EngineError('opencli ' + platform + ' search failed: ' + message + '（' + hint + '）', 'ENGINE_UNAVAILABLE', false)
+          error.loginOutcome = outcome
+          return error
+        },
+      })
+      return { sources: value, ...profile ? { loginProfile: profile } : {}, ...notes.length ? { notes } : {}, ...suggestions?.length ? { loginSuggestions: suggestions } : {} }
     },
   }
 }
@@ -711,6 +785,11 @@ export function customPlatformEngine(id: string, spec: CustomPlatformSpec, deps:
       const browser = requireBrowser(deps.browser, 'searchResults', 'custom platform search')
       const url = spec.url.replace(/{query}/g, encodeURIComponent(query))
       const cookies = spec.cookie ? parseCookieString(spec.cookie, url) : undefined
+      // A browser that can say what the page was (`searchPage`) is asked for that verdict; an older one is driven through `searchResults`, whose empty list cannot tell the states apart.
+      if (typeof browser.searchPage === 'function') {
+        const res = await browser.searchPage(url, searchSpec, { signal, count, cookies, ...options?.browser })
+        return { sources: sourcesOfSearchPage(res, { label: spec.name + ' (自定义)', platform: id, custom: true, boundProfile: options?.browser?.authProfile, hasCookie: !!spec.cookie }) }
+      }
       const sources = await browser.searchResults(url, searchSpec, { signal, count, cookies, ...options?.browser })
       if (!sources.length) throw new EngineError('自定义平台 ' + spec.name + ' 未取到结果：检查 url 的 {query} 占位、item/title/link 选择器，或补充 cookie。', 'ENGINE_EMPTY', false)
       return { sources }
@@ -732,10 +811,14 @@ export function playwrightPlatformEngine(platform: string, deps: EngineDeps): En
       const browser = requireBrowser(deps.browser, 'searchResults', builtin.label + ' search')
       const override = deps.platformRules?.[platform]
       const spec = { ...builtin, ...override ?? {} } as typeof builtin
+      if (typeof browser.searchPage === 'function') {
+        const res = await browser.searchPage(spec.url(query), spec, { signal, count, ...options?.browser })
+        return { sources: sourcesOfSearchPage(res, { label: builtin.label, platform, boundProfile: options?.browser?.authProfile }) }
+      }
       const sources = await browser.searchResults(spec.url(query), spec, { signal, count, ...options?.browser })
       if (!sources.length) {
         throw new EngineError(
-          builtin.label + ' 未取到结果：该平台需要浏览器登录态。运行 node scripts/save-login.mjs 登录一次，在 dsh-browser 中声明按域名授权的 AuthProfile，并通过 browserBindings.' + platform + ' 绑定；或到 $DSH_HOME/settings.yaml 的 platformRules.' + platform + ' 微调结果选择器。',
+          builtin.label + ' 未取到结果：该平台需要浏览器登录态。运行 ' + SAVE_LOGIN_COMMAND + ' 登录一次，在 dsh-browser 中声明按域名授权的 AuthProfile，并通过 browserBindings.' + platform + ' 绑定；或到 $DSH_HOME/settings.yaml 的 platformRules.' + platform + ' 微调结果选择器。',
           'ENGINE_EMPTY',
           false,
         )

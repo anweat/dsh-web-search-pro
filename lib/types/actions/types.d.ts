@@ -18,7 +18,7 @@ import type { BrowserGetter } from '../browser-access.ts';
 import type { ProviderState } from '../provider.ts';
 import type { OverlayStore } from '../overlay.ts';
 import type { PendingRestart } from '../restart.ts';
-export declare const ACTION_GROUPS: readonly ["search", "read", "history", "sources", "rules", "cache", "config"];
+export declare const ACTION_GROUPS: readonly ["search", "read", "history", "sources", "rules", "platforms", "cache", "config"];
 export type ActionGroup = typeof ACTION_GROUPS[number];
 /**
  * One parameter node. A subset of the Host's tool parameter DSL, so the same
@@ -143,7 +143,7 @@ export declare class ActionConflictError extends Error {
     readonly hint?: string | undefined;
     constructor(message: string, hint?: string | undefined);
 }
-export declare const ERROR_CODES: readonly ["INVALID_ARGS", "UNKNOWN_ACTION", "CAPABILITY_UNAVAILABLE", "POLICY_DENIED", "DEADLINE", "CANCELLED", "NOT_FOUND", "ACTION_FAILED"];
+export declare const ERROR_CODES: readonly ["INVALID_ARGS", "UNKNOWN_ACTION", "CAPABILITY_UNAVAILABLE", "POLICY_DENIED", "DEADLINE", "CANCELLED", "NOT_FOUND", "ACTION_FAILED", "PLATFORM_NEEDS_DIRECTION"];
 export type ErrorCode = typeof ERROR_CODES[number];
 export interface ActionErrorBody {
     code: ErrorCode;

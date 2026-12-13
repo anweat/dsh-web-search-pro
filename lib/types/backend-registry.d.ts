@@ -1,3 +1,4 @@
+import { type LoginSuggestion } from './engine-error.ts';
 export interface BackendProbe {
     available: boolean;
     reason?: string;
@@ -15,7 +16,8 @@ export interface BackendRunResult {
 export interface BackendAttempt {
     id: string;
     outcome: 'ok' | 'low-quality' | 'empty' | 'skipped' | 'error';
-    detail?: string;
+    detail?: string; /** Login problems this attempt met (a platform whose login profile was not usable). */
+    loginSuggestions?: LoginSuggestion[];
 }
 export interface Backend<I, O> {
     id: string;

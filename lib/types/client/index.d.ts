@@ -1,6 +1,6 @@
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
 import type { Context } from './context-types.ts';
-import { type CredentialId, type RubricTextKey, type SettingField, type WebSearchCardState } from './form.ts';
+import { type CredentialId, type RubricTextKey, type SettingField, type PlatformEndpoint, type PlatformWrite, type WebSearchCardState } from './form.ts';
 import type { TrialRequest } from '../rpc-types.ts';
 export declare const name = "web-search-pro-client";
 export declare const inject: string[];
@@ -22,6 +22,10 @@ export type SettingsCardProps = PropsLocale<typeof NS> & {
     refreshOverlay: () => void;
     revokeOverlay: (keys: readonly string[] | 'all') => void;
     adoptOverlay: (key: string) => void;
+    /** The own platforms: read the list again, read one in full, and edit one as the user (see rpc-types.ts `platforms.*`). */
+    refreshPlatforms: () => void;
+    loadPlatform: (id: string) => void;
+    writePlatform: (endpoint: PlatformEndpoint, payload: Record<string, unknown>) => Promise<PlatformWrite>;
     runTrial: (request: TrialRequest) => void;
     clearTrial: () => void;
 };

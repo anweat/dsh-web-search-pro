@@ -10,15 +10,21 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { Store } from './store.ts'
 import type { ResolvedConfig } from './config.ts'
 import { effectiveChain } from './default-chain.ts'
+import { OPENCLI_SITE_OF } from './cli/opencli-sites.ts'
+import { opencliProfileOf } from './cli/opencli-profile.ts'
+import { attachSuggestions, expectedLoginProfile, loginScopeOf, mergeSuggestions, suggestionsOfError, suggestionsText } from './login-profile.ts'
+import type { LoginSuggestion } from './engine-error.ts'
 import {
-  EngineError,
+  EngineError, OPENCLI_PLATFORMS,
   type Engine, type EngineDeps, type SearchOutcome, type EngineSearchOptions, type UsageRecorder,
 } from './engines.ts'
 import { customCliAdapter, customCliProviderId, customKeyProblem, customPlatformAdapter } from './providers/platforms.ts'
+import { ownPlatformAdapter } from './own/engine.ts'
+import { ownRuntimeOf, type OwnRuntime } from './own/runtime.ts'
 import type { ChainEntryReport, ChainReport } from './cli/chain.ts'
 import { customCliPlatformIssues, isBackendId, platformBackendIssues } from './cli/chains-spec.ts'
 import { DEFAULT_CUSTOM_CONFIDENCE, resolveCliAdapters } from './cli/spec.ts'
-import { SourceUnavailableError } from './providers/unavailable.ts'
+import { PlatformFailedError, SourceUnavailableError } from './providers/unavailable.ts'
 import { defaultProviderRegistry, costTierOf, routeIdOf, type CostTier, type ProbeEnv, type ProviderDescriptor, type Readiness, type ProviderRegistry } from './providers/index.ts'
 import { BOCHA_FALLBACK_KEY_ENV, BOCHA_KEY_ENV } from './providers/bocha.ts'
 import { OPENALEX_KEY_ENV } from './providers/openalex.ts'
@@ -61,6 +67,8 @@ export interface RouterSearchOptions {
    * `multi` and `exa` are ignored; `query` may be empty for a feed. `authProfile` / `rulePack` fall back to `browserBindings`.
    */
   platform?: PlatformRequest
+  /** Browser login profiles (ids) the platform searches of this call may use; the browser's own scope is the default. */
+  loginScope?: string[]
 }
 
 export interface PlatformRequest {
@@ -87,6 +95,8 @@ export interface RouterSearchResult {
   fallbackNote?: string
   /** Platform search: the backend of its chain that answered (`bili`, `browser-opencli`). */
   backend?: string
+  /** Login problems met on the platforms of this search (never cached): the caller shows them before the results. */
+  loginSuggestions?: LoginSuggestion[]
 }
 
 /** Where a result came from, as it is stored in `results.extra` and read back on a cache hit. */
@@ -158,6 +168,9 @@ export class SearchRouter {
   /** User-defined CLI adapters (settings `cliAdapters`) this router registered as `custom-cli:<id>` platforms, with the diagnostics of the entries it ignored. */
   private readonly customCli = new Map<string, { sig: string; off: () => void; problem?: string }>()
   private cliAdapterDiagnostics: string[] = []
+  /** Own platforms (platforms.*) this router registered: id -> what the registration shows (name, domains) + unregister. */
+  private readonly own = new Map<string, { sig: string; off: () => void; problem?: string }>()
+  private readonly ownRuntime: OwnRuntime
   /** Confidence of each registered custom CLI by route id (its spec's, default 0.5), rebuilt with the registrations. */
   private customConfidence = new Map<string, number>()
   /** Latest local probe per route id (read by providerStatuses for the credential dimension). */
@@ -175,6 +188,7 @@ export class SearchRouter {
     readonly registry: ProviderRegistry = defaultProviderRegistry,
   ) {
     this.getBrowser = toBrowserGetter(browser)
+    this.ownRuntime = ownRuntimeOf(store)
     this.backends = new BackendRegistry({ cooldownMs: 30_000 })
     this.syncBackends()
   }
@@ -205,6 +219,24 @@ export class SearchRouter {
       try { this.custom.set(key, { sig, off: this.registry.register(customPlatformAdapter(key, specs[key]!)) }) } catch (error) { this.custom.set(key, { sig, off: () => {}, problem: 'custom platform "' + key + '" was not registered: ' + (error instanceof Error ? error.message : String(error)) }) }
     }
     this.syncCustomCliAdapters()
+    this.syncOwnPlatforms()
+  }
+
+  /**
+   * The same for own platforms (platforms.*), read from the store: a new platform registers, an edit of its name or domains re-registers it,
+   * a removed one unregisters. An id that a built-in source or a `customPlatforms` key already owns is not registered (and is reported).
+   */
+  private syncOwnPlatforms(): void {
+    const next = new Map(this.ownRuntime.platforms.list().map(record => [record.platform.id, record.platform] as const))
+    for (const [id, entry] of [...this.own]) {
+      const platform = next.get(id)
+      if (!platform || JSON.stringify([platform.name, platform.domains]) !== entry.sig) { entry.off(); this.own.delete(id); if (!platform) this.ownRuntime.gate.forget(id) }
+    }
+    for (const [id, platform] of next) {
+      if (this.own.has(id)) continue
+      const sig = JSON.stringify([platform.name, platform.domains])
+      try { this.own.set(id, { sig, off: this.registry.register(ownPlatformAdapter(platform)) }) } catch (error) { this.own.set(id, { sig, off: () => {}, problem: 'own platform "' + id + '" was not registered: ' + (error instanceof Error ? error.message : String(error)) }) }
+    }
   }
 
   /** The same for `cliAdapters`: valid specs become `custom-cli:<id>` platforms; an invalid entry is ignored and reported. */
@@ -227,16 +259,23 @@ export class SearchRouter {
     return [...this.cliAdapterDiagnostics, ...[...this.customCli.values()].flatMap(entry => (entry.problem ? [entry.problem] : [])), ...customCliPlatformIssues(cfg.cliAdapters), ...platformBackendIssues(cfg.platformBackends, cfg.cliAdapters)]
   }
 
+  /** Brings the registered platforms up to date with the settings and the store (actions that just wrote a platform call it before they resolve its id). */
+  syncPlatforms(): void {
+    this.syncBackends()
+  }
+
   /** Custom platforms the registry could not take (key clash, bad key), for `sources.status`. */
   customPlatformProblems(): string[] {
     this.syncCustomPlatforms()
-    return [...this.custom.values()].flatMap(entry => (entry.problem ? [entry.problem] : []))
+    return [...this.custom.values(), ...this.own.values()].flatMap(entry => (entry.problem ? [entry.problem] : []))
   }
 
   /** Unregister what this router put into the registry (plugin unload). */
   dispose(): void {
     for (const entry of this.custom.values()) entry.off()
     this.custom.clear()
+    for (const entry of this.own.values()) entry.off()
+    this.own.clear()
     for (const entry of this.customCli.values()) entry.off()
     this.customCli.clear()
   }
@@ -458,19 +497,22 @@ export class SearchRouter {
         { preferred: this.canonicalIds([call.id]), signal: call.signal },
       )
       const sources = selected.value.sources
-      return sources.length ? { state: 'ok', sources, ...selected.value.backend ? { backend: selected.value.backend } : {}, ...selected.value.notes?.length ? { notes: selected.value.notes } : {} } : { state: 'empty' }
+      const suggestions = mergeSuggestions(selected.value.loginSuggestions, ...selected.attempts.map(a => a.loginSuggestions))
+      return sources.length ? { state: 'ok', sources, ...selected.value.backend ? { backend: selected.value.backend } : {}, ...selected.value.notes?.length ? { notes: selected.value.notes } : {}, ...suggestions.length ? { loginSuggestions: suggestions } : {} } : { state: 'empty', ...suggestions.length ? { loginSuggestions: suggestions } : {} }
     } catch (error) {
       if (call.signal.aborted) throw error
       if (error instanceof NoBackendError) {
         if (allAttemptsEmpty(error.attempts)) {
           // Generic "returned no results" texts add nothing; a provider-specific hint (login, selectors) does.
           const detail = error.attempts.map(a => a.detail).find(d => d && !/returned no (results|parseable results)\b|^no results$/i.test(d) )
-          return { state: 'empty', ...detail ? { detail } : {} }
+          const emptySuggestions = mergeSuggestions(...error.attempts.map(a => a.loginSuggestions))
+          return { state: 'empty', ...detail ? { detail } : {}, ...emptySuggestions.length ? { loginSuggestions: emptySuggestions } : {} }
         }
         const skipped = error.attempts.find(a => a.outcome === 'skipped')
         if (skipped && allAttemptsBenign(error.attempts)) return { state: 'skipped', reason: skipped.detail ?? 'unavailable' }
       }
-      return { state: 'error', message: error instanceof Error ? error.message : String(error) }
+      const failed = mergeSuggestions(...error instanceof NoBackendError ? error.attempts.map(a => a.loginSuggestions) : [suggestionsOfError(error)])
+      return { state: 'error', message: error instanceof Error ? error.message : String(error), ...failed.length ? { loginSuggestions: failed } : {} }
     }
   }
 
@@ -492,11 +534,23 @@ export class SearchRouter {
   private cliEnvSync(): Record<string, string> {
     const cfg = this.dynamic()
     const out: Record<string, string> = {}
-    const authToken = cfg.twitterAuthToken || process.env[cfg.twitterAuthTokenEnv ?? 'TWITTER_AUTH_TOKEN']
-    const ct0 = cfg.twitterCt0 || process.env[cfg.twitterCt0Env ?? 'TWITTER_CT0']
+    const authToken = cfg.twitterAuthToken || this.envSync(cfg.twitterAuthTokenEnv ?? 'TWITTER_AUTH_TOKEN')
+    const ct0 = cfg.twitterCt0 || this.envSync(cfg.twitterCt0Env ?? 'TWITTER_CT0')
     if (authToken) out.TWITTER_AUTH_TOKEN = authToken
     if (ct0) out.TWITTER_CT0 = ct0
     return out
+  }
+
+  /**
+   * Sync secret lookup for the `available()` checks: process environment, then a credentials service that can answer
+   * synchronously (`peekSync`, offered by the MCP server's read-only view of the dsh store; dsh's own credentials
+   * service has none, so inside dsh this is the environment only, as before).
+   */
+  private envSync(name: string): string | undefined {
+    const fromEnv = process.env[name]
+    if (fromEnv) return fromEnv
+    const credentials = this.ctx.get('credentials') as { peekSync?: (name: string) => string | undefined } | undefined
+    try { return credentials?.peekSync?.(name) || undefined } catch { return undefined }
   }
 
   /** Resolve a key through credentials first, then process env. */
@@ -545,11 +599,13 @@ export class SearchRouter {
       usage: this.usageRecorder(),
       enableCli: cfg.enableCliBackends,
       opencliEnabled: cfg.opencliEnabled,
+      ...cfg.opencliProfile ? { opencliProfile: cfg.opencliProfile } : {},
       agentReachEnabled: cfg.agentReachEnabled,
       allowProxyFakeIp: cfg.allowProxyFakeIp,
       ...browser !== undefined ? { browser } : {},
       ...cfg.platformRules !== undefined ? { platformRules: cfg.platformRules } : {},
       ...cfg.customPlatforms !== undefined ? { customPlatforms: cfg.customPlatforms } : {},
+      own: this.ownRuntime,
       skipSeam,
     }
   }
@@ -559,13 +615,13 @@ export class SearchRouter {
     const cfg = this.dynamic()
     const web = this.ctx.get('web') as WebRuntime | undefined
     const browser = this.getBrowser()
-    const exaApiKey = cfg.exaApiKey || process.env[cfg.exaApiKeyEnv]
-    const jinaApiKey = cfg.jinaApiKey || process.env[cfg.jinaApiKeyEnv]
-    const githubToken = cfg.githubToken || process.env[cfg.githubTokenEnv] || process.env.GH_TOKEN
-    const bochaApiKey = cfg.bochaApiKey || process.env[cfg.bochaApiKeyEnv ?? BOCHA_KEY_ENV] || process.env[BOCHA_FALLBACK_KEY_ENV]
-    const openalexApiKey = process.env[OPENALEX_KEY_ENV]
-    const semanticScholarApiKey = process.env[SEMANTICSCHOLAR_KEY_ENV]
-    const anysearchApiKey = process.env[ANYSEARCH_KEY_ENV]
+    const exaApiKey = cfg.exaApiKey || this.envSync(cfg.exaApiKeyEnv)
+    const jinaApiKey = cfg.jinaApiKey || this.envSync(cfg.jinaApiKeyEnv)
+    const githubToken = cfg.githubToken || this.envSync(cfg.githubTokenEnv) || this.envSync('GH_TOKEN')
+    const bochaApiKey = cfg.bochaApiKey || this.envSync(cfg.bochaApiKeyEnv ?? BOCHA_KEY_ENV) || this.envSync(BOCHA_FALLBACK_KEY_ENV)
+    const openalexApiKey = this.envSync(OPENALEX_KEY_ENV)
+    const semanticScholarApiKey = this.envSync(SEMANTICSCHOLAR_KEY_ENV)
+    const anysearchApiKey = this.envSync(ANYSEARCH_KEY_ENV)
     const keyed = this.keyedSourcesSync(cfg)
     const cliEnv = this.cliEnvSync()
     return {
@@ -586,11 +642,13 @@ export class SearchRouter {
       usage: this.usageRecorder(),
       enableCli: cfg.enableCliBackends,
       opencliEnabled: cfg.opencliEnabled,
+      ...cfg.opencliProfile ? { opencliProfile: cfg.opencliProfile } : {},
       agentReachEnabled: cfg.agentReachEnabled,
       allowProxyFakeIp: cfg.allowProxyFakeIp,
       ...browser !== undefined ? { browser } : {},
       ...cfg.platformRules !== undefined ? { platformRules: cfg.platformRules } : {},
       ...cfg.customPlatforms !== undefined ? { customPlatforms: cfg.customPlatforms } : {},
+      own: this.ownRuntime,
       skipSeam,
     }
   }
@@ -619,7 +677,7 @@ export class SearchRouter {
     for (const [id, defaults] of Object.entries(KEYED_SOURCE_ENVS)) {
       const own = cfg.keyedSources?.[id]
       const names = [...new Set([own?.apiKeyEnv, ...defaults].filter((n): n is string => !!n))]
-      const key = own?.apiKey || names.map(n => process.env[n]).find(Boolean)
+      const key = own?.apiKey || names.map(n => this.envSync(n)).find(Boolean)
       if (key) sourceKeys[id] = key
       if (own?.baseUrl) sourceBaseUrls[id] = own.baseUrl
     }
@@ -728,7 +786,10 @@ export class SearchRouter {
       const last = this.outcomes.get(route)
       const cooling = diag?.state === 'cooldown'
       const health = cooling ? 'cooldown' as const : last ? (last.ok ? 'ready' as const : 'error' as const) : 'unknown' as const
-      const credential = last?.code === 'ENGINE_AUTH' ? 'rejected' as const : local.credential
+      // An own platform whose login file stopped working (this process saw it, or the stored state of an earlier run says so) is `needs_login`
+      // like a platform chain whose login is missing, so the top line of `sources.status` is a warning and not a tick.
+      const ownNeedsLogin = this.own.has(route) && !cooling && (last ? last.code === 'ENGINE_AUTH' : this.ownRuntime.platforms.state(route).login?.state === 'needs_login')
+      const credential = last?.code === 'ENGINE_AUTH' || ownNeedsLogin ? 'rejected' as const : local.credential
       const reason = !available ? (diag?.reason ?? local.reason) : undefined
       let chain: (ChainEntryReport & { confidence: number })[] | undefined
       let chainReport: ChainReport | undefined
@@ -745,7 +806,7 @@ export class SearchRouter {
         ...this.requestBudgetOf(route) ? { budget: this.requestBudgetOf(route)! } : {},
         readiness: {
           available,
-          ...chainReport ? { state: chainReport.state } : {},
+          ...chainReport ? { state: chainReport.state } : ownNeedsLogin ? { state: 'needs_login' as const } : {},
           ...local.installation ? { installation: local.installation } : {},
           ...credential ? { credential } : {},
           health,
@@ -766,6 +827,8 @@ export class SearchRouter {
     const cfg = this.dynamic()
     this.syncBackends()
     const platform = opts.platform ? this.resolvePlatform(opts.platform, opts.query) : undefined
+    // An own platform is a live system whose entries are edited as it is learned: its answers are never replayed from the cache.
+    if (platform && this.own.has(platform.id) && !this.own.get(platform.id)!.problem && !opts.fresh) opts = { ...opts, fresh: true }
     const query = platform ? platform.query : opts.query.trim()
     if (!platform && !query) throw new Error('query must be a non-empty string')
     const ids = platform ? [platform.id] : opts.engines && opts.engines.length ? this.canonicalIds(opts.engines) : await this.preferred(this.canonicalIds(cfg.engines))
@@ -773,11 +836,17 @@ export class SearchRouter {
     const count = Math.min(Math.max(opts.count, 1), 20)
     const multi = !platform && opts.multi && ids.length > 1
     const bindings = platform ? undefined : this.bindingsOf(ids)
+    // A platform an opencli backend can answer is cached per login profile: the profile the browser's plan expects to answer first (the one that
+    // produced a result keys what is stored, see runSearch). Only without the `opencliProfile` setting, and only when the browser has a plan.
+    const opencliAnswerable = (id: string): boolean => !!(OPENCLI_SITE_OF[id] || OPENCLI_PLATFORMS[id])
+    const scope = loginScopeOf(opts.loginScope)
+    const planned = !opencliProfileOf(cfg.opencliProfile) && ids.some(opencliAnswerable)
+    const expectedProfile = planned && platform ? await expectedLoginProfile(this.getBrowser(), platform.id, scope) : undefined
     const cacheKey = platform
-      ? createPlatformCacheKey({ platform: platform.id, query: query || platform.url || platform.id, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {} })
-      : createSearchCacheKey({ query, engines: ids, count, multi, ...opts.exa ? { exa: opts.exa as Record<string, unknown> } : {}, ...bindings ? { browser: bindings } : {} })
+      ? createPlatformCacheKey({ platform: platform.id, ...expectedProfile ? { loginProfile: expectedProfile } : {}, query: query || platform.url || platform.id, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {}, ...opencliProfileOf(cfg.opencliProfile) && (OPENCLI_SITE_OF[platform.id] || OPENCLI_PLATFORMS[platform.id]) ? { opencliProfile: opencliProfileOf(cfg.opencliProfile)! } : {} })
+      : createSearchCacheKey({ query, engines: ids, count, multi, ...opts.exa ? { exa: opts.exa as Record<string, unknown> } : {}, ...bindings ? { browser: bindings } : {}, ...scope && planned ? { loginScope: scope } : {} })
     const memoryKey = cacheKey + ':count=' + count
-    const run = (signal: AbortSignal | undefined): Promise<RouterSearchResult> => this.runSearch({ opts, query, nq, ids, count, multi, cacheKey, memoryKey, ...platform ? { platform } : {} }, signal)
+    const run = (signal: AbortSignal | undefined): Promise<RouterSearchResult> => this.runSearch({ opts, query, nq, ids, count, multi, cacheKey, memoryKey, ...platform ? { platform } : {}, ...scope ? { scope } : {}, ...expectedProfile ? { expectedProfile } : {} }, signal)
     if (opts.fresh) return run(opts.signal)
     // skipSeam changes which engines can run, so it must be part of the flight identity.
     return this.searchFlights.do(memoryKey + (opts.skipSeam ? ':skipSeam' : ''), run, opts.signal)
@@ -799,10 +868,11 @@ export class SearchRouter {
   }
 
   private async runSearch(
-    p: { opts: RouterSearchOptions; query: string; nq: string; ids: string[]; count: number; multi: boolean; cacheKey: string; memoryKey: string; platform?: { id: string; url?: string; authProfile?: string; rulePack?: string } },
+    p: { opts: RouterSearchOptions; query: string; nq: string; ids: string[]; count: number; multi: boolean; cacheKey: string; memoryKey: string; platform?: { id: string; url?: string; authProfile?: string; rulePack?: string }; scope?: string[]; expectedProfile?: string },
     signal: AbortSignal | undefined,
   ): Promise<RouterSearchResult> {
-    const { opts, query, nq, ids, count, multi, cacheKey, memoryKey, platform } = p
+    const { opts, query, nq, ids, count, multi, platform, scope, expectedProfile } = p
+    let { cacheKey, memoryKey } = p
     const kind = platform ? 'platform' : 'search'
     const cfg = this.dynamic()
 
@@ -843,14 +913,16 @@ export class SearchRouter {
     let availableCount: number | undefined
     let persistExtras: string[] | undefined
     let backendId: string | undefined
+    let suggestions: LoginSuggestion[] = []
 
     if (multi) {
       // Every engine goes through the registry (probe, cooldown, quality gate,
       // attempts) in parallel; failures of one never cancel the others.
-      const input = { query, count, signal, skipSeam: opts.skipSeam ?? false, ...opts.exa ? { options: { exa: opts.exa } } : {} }
+      const input = { query, count, signal, skipSeam: opts.skipSeam ?? false, ...opts.exa || scope ? { options: { ...opts.exa ? { exa: opts.exa } : {}, ...scope ? { login: { scope } } : {} } } : {} }
       const results = await Promise.allSettled(ids.map(id => this.backends.runSelected(input, { preferred: [id], ...signal ? { signal } : {} })))
       if (signal?.aborted) throw signal.reason ?? new DOMException('This operation was aborted', 'AbortError')
       enginesTried.push(...ids)
+      suggestions = mergeSuggestions(...results.flatMap(r => r.status === 'fulfilled' ? [r.value.value.loginSuggestions, ...r.value.attempts.map(a => a.loginSuggestions)] : r.reason instanceof NoBackendError ? r.reason.attempts.map(a => a.loginSuggestions) : [suggestionsOfError(r.reason)]))
       // Merge by canonical URL (every provider/rank/query contribution kept),
       // then fuse: one normalised RRF term per provider, freshness/authority
       // bonuses once per URL (pipeline/fusion.ts).
@@ -862,9 +934,9 @@ export class SearchRouter {
         // No engine failed at runtime: each answered with nothing or was skipped
         // (unavailable / cooling down). That is an empty result with a note, not an error.
         const benign = results.every(r => r.status === 'fulfilled' || (r.reason instanceof NoBackendError && allAttemptsBenign(r.reason.attempts)))
-        if (benign) return this.emptyResult(ids, 'multi(' + ids.join('+') + ')', results.flatMap(r => r.status === 'rejected' && r.reason instanceof NoBackendError ? r.reason.attempts : []))
+        if (benign) return { ...this.emptyResult(ids, 'multi(' + ids.join('+') + ')', results.flatMap(r => r.status === 'rejected' && r.reason instanceof NoBackendError ? r.reason.attempts : [])), ...suggestions.length ? { loginSuggestions: suggestions } : {} }
         const failures = results.map((r, index) => ids[index] + ': ' + (r.status === 'rejected' ? (r.reason instanceof Error ? r.reason.message : String(r.reason)) : 'empty')).join('; ')
-        throw new Error('all engines failed: ' + failures)
+        throw attachSuggestions(new Error((suggestions.length ? suggestionsText(suggestions) + '\n' : '') + 'all engines failed: ' + failures), suggestions)
       }
       const merged = mergeCandidates(outputs)
       // A source with a confidence below 1 weighs a little less in the fusion, and its best result keeps a place in the list (confidence.ts).
@@ -886,6 +958,7 @@ export class SearchRouter {
         const options: EngineSearchOptions = {
           ...opts.exa && !platform ? { exa: opts.exa } : {},
           ...platform?.url ? { url: platform.url } : {},
+          ...scope ? { login: { scope } } : {},
           ...platform && (platform.authProfile || platform.rulePack) ? { browser: { ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {} } } : {},
         }
         const selected = await this.backends.runSelected(
@@ -894,9 +967,16 @@ export class SearchRouter {
           { preferred: ids, ...signal ? { signal } : {} },
         )
         outcome = selected.value
+        suggestions = mergeSuggestions(selected.value.loginSuggestions, ...selected.attempts.map(a => a.loginSuggestions))
         usedId = platform ? platform.id : selected.id
         viaId = selected.value.via ?? selected.id
         if (platform) backendId = selected.value.backend ?? viaId
+        // The result is stored under the profile that really produced it (a failover answers from another profile than the one expected).
+        const produced = selected.value.loginProfile
+        if (platform && produced && produced !== expectedProfile) {
+          cacheKey = createPlatformCacheKey({ platform: platform.id, query: query || platform.url || platform.id, loginProfile: produced, ...platform.url ? { url: platform.url } : {}, count, ...platform.authProfile ? { authProfile: platform.authProfile } : {}, ...platform.rulePack ? { rulePack: platform.rulePack } : {} })
+          memoryKey = cacheKey + ':count=' + count
+        }
         enginesTried.push(...ids.slice(0, Math.max(ids.indexOf(selected.id) + 1, 1)))
         // P1-1: explain the fallback (e.g. ddg returned results but none had snippets). A single platform has nothing to fall back to.
         const lowQualityAttempts = platform ? [] : selected.attempts.filter(a => a.outcome === 'low-quality')
@@ -920,6 +1000,9 @@ export class SearchRouter {
           if (platform) return this.platformFailure(platform.id, error)
           // Every engine answered empty or was skipped (no runtime failure): report that, do not fail or cache it.
           if (allAttemptsBenign(error.attempts)) return this.emptyResult(ids, 'none', error.attempts)
+          // Engines of platforms (not one named platform) whose login was not usable: the same suggestions lead the message.
+          const met = mergeSuggestions(...error.attempts.map(a => a.loginSuggestions))
+          if (met.length) throw attachSuggestions(new NoBackendError(suggestionsText(met) + '\n' + error.message, error.attempts), met)
         }
         throw error
       }
@@ -954,9 +1037,9 @@ export class SearchRouter {
       ...backendId ? { backend: backendId } : {},
       ...fallbackNote ? { fallbackNote } : {},
     }
-    // 4. Warm the in-process LRU (memory-only; survives across SQLite hits).
+    // 4. Warm the in-process LRU (memory-only; survives across SQLite hits). Login suggestions belong to this run only: a later hit did not meet the problem.
     this.memory.set(memoryKey, result)
-    return result
+    return suggestions.length ? { ...result, loginSuggestions: suggestions } : result
   }
 
   /**
@@ -985,10 +1068,11 @@ export class SearchRouter {
       return { sources: [], engine: id, enginesTried: [id], fromCache: false, availableCount: 0, fallbackNote: 'no results: ' + (error.attempts[0]?.detail ?? id) }
     }
     const last = [...error.attempts].reverse().find(a => a.detail)
-    const message = 'platform ' + id + ' unavailable (tried: ' + error.attempts.map(a => a.id).join(', ') + ')' + (last?.detail ? ': ' + last.detail : '')
+    const suggestions = mergeSuggestions(...error.attempts.map(a => a.loginSuggestions))
+    const message = (suggestions.length ? suggestionsText(suggestions) + '\n' : '') + 'platform ' + id + ' unavailable (tried: ' + error.attempts.map(a => a.id).join(', ') + ')' + (last?.detail ? ': ' + last.detail : '')
     // Never ran (failed its local probe, cooling down): a structured "not available", with what is missing.
     if (error.attempts.length && error.attempts.every(a => a.outcome === 'skipped')) throw new SourceUnavailableError(message, id, error.attempts.map(a => a.detail ?? 'unavailable'))
-    throw new Error(message)
+    throw new PlatformFailedError(message, [id], suggestions)
   }
 
   /**

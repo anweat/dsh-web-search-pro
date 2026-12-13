@@ -15,7 +15,7 @@
 
 | 组 | 动作 | 作用 |
 |---|---|---|
-| `search` | `run` | 多引擎搜索 + RRF 融合 + 内存/SQLite 双层缓存 + 历史；传 `task` / `profile` 得证据包；传 `platform` 搜单个平台（GitHub/B站/YouTube/V2EX/小红书/Twitter/Reddit/IG/FB/RSS + 知乎/微博/豆瓣/贴吧/抖音/快手；小红书/知乎/Reddit/X 走 opencli 优先的后端链，微博等搜索页平台用 AuthProfile，见[平台登录态](./platform-login.md)；RSS 用 `url` 传 feed、`query` 可选过滤；平台与网页引擎走同一条注册表执行路径，可与 `task`/`profile` 同用得到证据包，见[平台来源](./search-and-evidence.md#平台来源)） |
+| `search` | `run` | 多引擎搜索 + RRF 融合 + 内存/SQLite 双层缓存 + 历史；传 `task` / `profile` 得证据包；传 `platform` 搜单个平台（自有平台再传 `entry`；GitHub/B站/YouTube/V2EX/小红书/Twitter/Reddit/IG/FB/RSS + 知乎/微博/豆瓣/贴吧/抖音/快手；小红书/知乎/Reddit/X 走 opencli 优先的后端链，微博等搜索页平台用 AuthProfile，见[平台登录态](./platform-login.md)；RSS 用 `url` 传 feed、`query` 可选过滤；平台与网页引擎走同一条注册表执行路径，可与 `task`/`profile` 同用得到证据包，见[平台来源](./search-and-evidence.md#平台来源)） |
 | | `recommend` | 按任务推荐至多 3 个来源（已就绪优先，其余给出缺失条件），不发搜索请求 |
 | `read` | `fetch` | 可读化抓取（Jina → HTTP+规则抽取 → Playwright 兜底）+ 快照缓存与 `offset` 续读；`auto` 按质量升级：每次结果先判为 content / shell / js_shell / login_wall / captcha / error，只有 shell、js_shell、login_wall 且 dsh-browser 就绪时才升级到 Playwright（captcha 与错误页不会，短而有实质内容的事实页不算空壳），取质量最好的一次并在 `attempts` 里记录各后端结果；不会自动安装任何东西；显式 mode 不升级，只复用同后端缓存 |
 | | `contents` | 原生 Exa `/contents` 批量正文抓取（1-100 URL，需 Exa Key） |
@@ -24,6 +24,7 @@
 | `sources` | `status` | 无副作用后端探测、失败/冷却诊断与 CLI 状态（Twitter 项同时检查 `twitter` 命令、设置开关和凭据环境变量，`note` 说明缺什么） |
 | | `deps` / `install` | 检测 / 安装搜索后端的外部依赖（bili/yt-dlp/twitter/agent-reach/mcporter；每项探测的是后端真正执行的命令）；浏览器依赖由 dsh-browser 管理 |
 | `rules` | `list` / `upsert` / `remove` / `import` / `export` | 持久化按站提取规则（脚本猫式）；export 会写出可再导入的版本化 JSON rule pack |
+| `platforms` | `list` / `guide` / `try` / `create` / `update` / `note` / `entry` / `rate` / `login` / `revert` / `remove` | 自有平台（要登录的公司系统、自建服务）：说明文件、入口、限速与登录规则由 agent 逐步写下，每次写入一个新版本；写入类和 `rules.upsert` 一样审批。见 [自有平台](./own-platforms.md) |
 | `cache` | `clear` / `stats` | 按时间/引擎清缓存 / 存储统计 |
 | `config` | `inspect` / `set_order` / `set_confidence` / `upsert_cli` / `remove_cli` / `reset` / `export` | agent 覆盖层：读取生效值与来源，运行时改搜索顺序、来源优先 / 停用、置信度、平台后端顺序、自定义 CLI；改动即时生效，用户可在设置面板采纳或撤销（见[agent 覆盖层与 `config.*`](./config.md#agent-覆盖层与-config)） |
 
