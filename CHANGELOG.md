@@ -2,6 +2,21 @@
 
 ## 未发布
 
+## 0.3.0（2026-12-13）
+
+**用户能得到什么：** 插件现在能在 DSH 0.3.0 线（`0.3.0-rc.1` 起）上安装和运行，同时继续支持 0.2.0-rc.2、0.2.1-rc.2 ~ rc.5 与 0.2.2 线。没有 Config schema 变化，没有运行时行为变化：发布包里的 `lib/` 与 0.2.4 逐字节相同，变化只在 `package.json` 的 peer 范围（以及开发依赖、测试和文档）。
+
+**谁应该升级：** 准备升级到 DSH 0.3.0（含 Desktop 0.3.0）的用户必须升级——0.2.4 的 peer 把 0.3.0 挡在外面，宿主会拒绝安装或在组装期禁用插件。留在 0.2.x 宿主上的用户可升可不升。0.3.0 线宿主上的配套浏览器插件要用声明支持 DSH 0.3.0 的 `@anweat/dsh-browser` 版本。
+
+**已知限制：** 0.3.0 目前只有预发布 `0.3.0-rc.1`（GitHub 预发布与 npm dist-tag `next`），`0.3.0` 正式版靠 rc.1 的验证放行，没有另做验证；没有在 Electron 版 DSH Desktop 0.3.0 上实测，也没有带模型会话的端到端测试（验证用宿主自己的 `ctx.tools.execute` 调 `web_index` / `web_call`）；没有和 `@anweat/dsh-browser` 同装测试。
+
+- 兼容 DSH 0.3.0 线：
+  - **peer：** 每个受管 `@deepseek-ai/dsh-*` 增加第四段 `>=0.3.0-rc.1 <0.3.1-0`；cordis peer 改为 `~4.0.4 || ~4.1.0 || ~4.2.0`（0.3.0-rc.1 宿主带 cordis 4.2.0）；`@anweat/dsh-browser` 可选 peer 改为 `^0.2.0 || ^0.3.0`。`0.2.3-alpha.x`（0.3.0 的前身）、`0.3.0-alpha.x`、`0.3.1` 及以上都被拒绝。
+  - **为什么不需要改运行时代码：** 0.3.0 的破坏性变更里与本插件相关的接口逐个核对过——`ctx.tools.register()` 仍在（删的是 `register(tool, { when })`、`schemas()`、`setExecutor()` 等），`@deepseek-ai/dsh-web` 的 Provider 接口没变，`fiber.effectiveConfig` 在 cordis 4.2 上仍在，设置卡片 RPC 通道在宿主里改成 `owner.get('webServer')`、插件的派生上下文写法照常工作，客户端模块表改为 React 19 而插件的 React 一直是 external。详见 [DSH 0.3.0 变更分析](docs/dsh-0.3.0-analysis.md)。
+  - **开发依赖：** DSH 包统一到 `0.3.0-rc.1`，新增 `@deepseek-ai/dsh-error`（`dsh-tools` 0.3.0 的新 peer），cordis `~4.2.0`、cordis-plugin-group / include `1.2.0`、cosmokit `~1.10.0`、schemastery `~3.20.0`，`react` / `react-dom` `^19.3.1`、`@types/react` / `@types/react-dom` `~19.3.0`（按 0.3.0 的 React 19 升级指南）。`pnpm-workspace.yaml` 的发布冷却豁免改为 `@deepseek-ai/*`（这批包 2026-12-12 才发布）。
+  - **测试：** `config-actions.test.ts` 里“宿主审批缝”的钉死测试接受 0.3.0 的新写法：`serviceAsk` 的拒绝改为 `approvalDenial(reason, code)`，带结构化错误码 `APPROVAL_UNAVAILABLE` / `APPROVAL_REJECTED` / `APPROVAL_CANCELLED`，结果语义不变；另加一条断言“`unavailable` 绝不放行”。`test:peers` 的受支持基线加 `0.3.0-rc.1`，拒绝列表加 `0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.1-rc.1`、`0.4.0-rc.1`，cordis 断言改为 4.2.x 放行、4.3.0 拒绝。
+  - **真实宿主验证（隔离 `DSH_HOME`，tgz 以 `file:` 经安装闸门装入）：** `0.3.0-rc.1` 的 headless profile 上 `web_index`、`config.inspect`、`sources.status`、`search.run`（本地 SearXNG 形状夹具）、`cache.stats` 都完成，`cache.clear` 被审批闸门以 `APPROVAL_UNAVAILABLE` 拒绝（探针调用没有 agent，属预期）；Web profile 上设置卡片渲染、RPC 通道 `status` / `overlay` 返回 200、“保存一项 → 恢复默认”写回 `cordis.patch.yml` 正确、浏览器控制台无错误和 React 警告。同一个 tgz 在 `0.2.2-rc.5` 的 headless 上同样通过。记录见 [docs/validation/2026-12-13-dsh-0.3.0-rc.1.md](docs/validation/2026-12-13-dsh-0.3.0-rc.1.md)。
+
 ## 0.2.4（2026-11-09）
 
 **用户能得到什么：** 插件现在能在 DSH 0.2.2 线（`0.2.2-rc.1` 起）上正常安装和运行，同时继续支持 0.2.0-rc.2 与 0.2.1-rc.2 ~ rc.5。设置卡片在 0.2.2 线上不再 405；含 `!!js` 表达式的配置不再启动失败，也不再误报“待重启”。没有 Config schema 变化，没有破坏性变更。
@@ -28,12 +43,12 @@
 
 ## 从旧版本升级
 
-适用于 0.2.x 各版本之间的升级（0.1.x 宿主或 dsh-browser 0.1.x 请不要升级，停留在 `dsh-web-search-pro@0.1.15`，见[兼容与发布通道（历史）](#兼容与发布通道历史)）。DSH Desktop 用户在插件页卸载后重新 Add plugin，写法见 [安装与首次使用](docs/guide/install.md#用-dsh-desktop-安装)。
+适用于 0.2.x 各版本之间、以及 0.2.x 升到 0.3.0 的升级（0.1.x 宿主或 dsh-browser 0.1.x 请不要升级，停留在 `dsh-web-search-pro@0.1.15`，见[兼容与发布通道（历史）](#兼容与发布通道历史)）。DSH Desktop 用户在插件页卸载后重新 Add plugin，写法见 [安装与首次使用](docs/guide/install.md#用-dsh-desktop-安装)。
 
-先确认宿主是 `dsh-v0.2.0-rc.2`、`dsh-v0.2.1-rc.2` ~ `rc.5` 或 `dsh-v0.2.2-rc.1` 起，浏览器插件（如果装了）是 `@anweat/dsh-browser@0.2.3`（0.2.1 线宿主上 0.2.2 起即可；0.2.2 线宿主上请用 0.2.3 或更新；0.2.0-rc.2 宿主上 0.2.0 / 0.2.1 也可以）；两者都需要作为 profile 的直接依赖。
+先确认宿主是 `dsh-v0.2.0-rc.2`、`dsh-v0.2.1-rc.2` ~ `rc.5`、`dsh-v0.2.2-rc.1` 起或 `dsh-v0.3.0-rc.1` 起，浏览器插件（如果装了）与宿主线匹配：0.2.1 线宿主上 `@anweat/dsh-browser` 0.2.2 起即可；0.2.2 线宿主上请用 0.2.3 或更新；0.3.0 线宿主上要用声明支持 DSH 0.3.0 的版本；0.2.0-rc.2 宿主上 0.2.0 / 0.2.1 也可以。两者都需要作为 profile 的直接依赖。
 
 ```bash
-dsh plugin --profile web add @anweat/dsh-browser@0.2.3 dsh-web-search-pro@0.2.4
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.0
 ```
 
 > **不再支持旧线**：宿主仍是 DSH 0.1.x，或浏览器插件仍是 `@anweat/dsh-browser` 0.1.x，请不要升级。只升级本插件、保留旧浏览器插件时，本插件照常工作，但所有浏览器相关能力都会返回 `CAPABILITY_UNAVAILABLE`，`sources.status` 显示 `browser: legacy (unsupported)`。
@@ -295,3 +310,5 @@ dsh plugin --profile web add @anweat/dsh-browser@0.2.3 dsh-web-search-pro@0.2.4
 | `0.2.1` | 同 `0.2.0` | 独立 CLI 适配层与平台后端链，无破坏性变更；774 项单元测试、94 项 bench 测试，真实 Host（DSH 0.2.0-rc.2）验收 |
 | `0.2.2`（未单独发布，并入 0.2.3） | **只支持 `dsh-v0.2.1-rc.2` / `dsh-v0.2.1-rc.3`（0.2.1 线）**（peer `>=0.2.1-rc.2 <0.2.2-0`）+ 可选 `@anweat/dsh-browser ^0.2.0`（配套 `0.2.2` 起，旧的 0.2.0 / 0.2.1 只适用于 0.2.0-rc.2 宿主） | 适配 DSH 0.2.1-rc.2 / rc.3 并修复 twitter 平台结果全错（[#38](https://github.com/anweat/dsh-web-search-pro/issues/38)）；无破坏性变更。npm 上的 0.2.1 在 0.2.1-rc.x 宿主上会被安装闸门拒绝。twitter 的搜索输出契约来自 twitter-cli 0.8.5 源码与 issue 里的真实输出，我们自己没有用 Token 跑过搜索。详见 [0.2.2](#022未单独发布内容并入-023) |
 | `0.2.3` | **两条宿主线同时支持**：`dsh-v0.2.0-rc.2`（0.2.0 线）与 `dsh-v0.2.1-rc.2` ~ `rc.4`（0.2.1 线）；peer `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0`，cordis `~4.0.4`；可选 `@anweat/dsh-browser ^0.2.0`（0.2.0 线配 Browser `0.2.0` / `0.2.1` / `0.2.2`，0.2.1 线配 `0.2.2` 起） | 接入 DeepSeek Search / Fetch API 并标为“常用”（按请求计费）；设置面板同步调整。无破坏性变更，但**已有 `DEEPSEEK_API_KEY` 的用户升级后默认搜索会走这个付费接口**（`sources.disabled: [deepseek]` 关闭）。宿主适配没有改任何运行时代码，验证见 `docs/validation/2026-10-28-host-lines-and-install.md`；测试数见 [0.2.3](#0232026-10-28) |
+| `0.2.4` | 三条宿主线：0.2.0-rc.2、0.2.1-rc.2 ~ rc.5、0.2.2-rc.1 起；peer 三段并联，cordis `~4.0.4 \|\| ~4.1.0`；0.2.2 线配 Browser `0.2.3` 起 | 适配 DSH 0.2.2 线（`fiber.effectiveConfig`、设置卡片 RPC 通道）；无破坏性变更。详见 [0.2.4](#0242026-11-09) |
+| `0.3.0` | 四条宿主线：上面三条加 `dsh-v0.3.0-rc.1` 起（0.3.0 线）；peer 四段并联，cordis `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0`；可选 `@anweat/dsh-browser ^0.2.0 \|\| ^0.3.0`（0.3.0 线配声明支持 DSH 0.3.0 的版本） | 只改 peer 范围、开发依赖与测试，`lib/` 与 0.2.4 逐字节相同；真实宿主 0.3.0-rc.1（headless + Web）与 0.2.2-rc.5（headless）验证。详见 [0.3.0](#0302026-12-13) |
