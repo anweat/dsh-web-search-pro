@@ -2,6 +2,16 @@
 
 ## 未发布
 
+## 0.3.2（2026-12-13）
+
+**用户能得到什么：** 多一个可选的通用网页来源 You.com（引擎 id `you`），不需要 key 就能用；MCP 服务器 `dsh-web-mcp` 也能从 dsh 凭据里拿到它的可选 key。没有破坏性变更，支持的宿主范围不变，默认引擎链不变。
+
+**谁应该升级：** 想多一个免 key 网页来源、或者在 MCP 客户端里用 You.com 的用户；其他人可升可不升。
+
+- **You.com 来源（PR #53，外部贡献）：** 新引擎 `you`（`builtin:you`），成本档 `anonymous`。默认走免 key 接口 `GET https://api.you.com/v1/agents/search`（每次最多 50 条，有频率限制，超限时 402 报 `quota_exhausted`、429 报限流，提示设置 `YDC_API_KEY`）；设置 `YDC_API_KEY`（环境变量或凭据引用，和 `ANYSEARCH_API_KEY` 等可选 key 同样解析）后改走 `POST https://ydc-index.io/v1/search`（key 只放在 `X-API-Key` 请求头里，不跟随重定向，每次最多 100 条）。它**不在默认引擎链里**，要用时写进 `engines` 或 `sources.priority`；S1 自动规划不会选它。`sources.status`、设置卡片的匿名来源表、来源目录 `catalog/sources.v1.json` 和技能文档都已列出它。请求带一个注明本插件的 User-Agent。
+- **MCP 入口识别 `YDC_API_KEY`：** `dsh-web-mcp` 从 dsh 凭据存储只读取用的变量名单里加入 `YDC_API_KEY`，与其他可选 key 一样只放在内存里。
+- **验证：** Node 22 与 Node 24 上 `pnpm verify` 通过。免 key 接口的真实请求在 2026-12-04 由贡献者实测返回 200（夹具 `test/fixtures/youcom-search.json`）；2026-12-13 本机经代理的一次真实请求得到 429（免 key 限额），适配器按限流报告。带 key 的接口没有实测。
+
 ## 0.3.1（2026-12-13）
 
 **用户能得到什么：** 在 DSH 0.3.0 上，DeepSeek Search / Fetch 直接用你在 DSH 里登录的 DeepSeek 账号或填的 API key，不用再给插件单独配 key；设置卡片随配置实时刷新，安装依赖、自定义 CLI 试运行有进度条；可以从插件市场索引安装。另外并入了 PR #55：独立的 MCP 服务器 `dsh-web-mcp`、登录与会话修复（P0）、opencli 的 Chrome profile（M0）、自有平台与设置卡片的“自有平台”分组（M4）等，见下面“同时并入”一节。支持的宿主范围不变；Config 只新增可选设置（`opencliProfile` 等，见下），没有破坏性变更。

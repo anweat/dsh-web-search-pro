@@ -1,6 +1,6 @@
 # 设置面板
 
-> 适用版本：dsh-web-search-pro 0.3.1 · [返回 README](../../README.md) · [文档索引](../README.md)
+> 适用版本：dsh-web-search-pro 0.3.2 · [返回 README](../../README.md) · [文档索引](../README.md)
 
 **在哪里**：DSH 0.3.0 起，设置窗口里不再有插件入口，卡片在**插件**页：`插件 → 已安装插件 → Web Search Pro 增强搜索`，打开插件详情页，卡片在 README 下面。DSH 0.2.x 仍是 `设置 → 插件 → 插件配置 → Web Search Pro`。两处是同一张卡片、同一份配置。
 
