@@ -10,6 +10,7 @@ import {
 } from './form-specs.ts'
 import { RPC_CHANNEL, type OverlayView, type StatusView, type TrialRequest, type TrialResult } from '../rpc-types.ts'
 import { adoptionOf } from './overlay-ops.ts'
+import { watchSynced, type SyncedConfig } from './synced-config.ts'
 import { RESTART_FIELD_LIST } from '../restart.ts'
 import { cliIssues, evidenceIssues, sourcesIssues, nextVersion, providerChoices, unknownRubricIds, type Issue } from './validators.ts'
 
@@ -73,8 +74,13 @@ export interface ServerState {
   loading: boolean
   failed: boolean
   status?: StatusView
+  /**
+   * DSH 0.3.0+: the browser face receives the running plugin's volatile settings (synced Config) and the card reads the readiness
+   * again whenever they change, wherever the change came from. False on 0.2.x hosts (the card refreshes after its own save only).
+   */
+  live: boolean
   /** The trial run of a custom CLI draft: idle, running, or the last outcome. */
-  trial: { state: 'idle' | 'running' | 'done' | 'failed'; id?: string; result?: TrialResult; error?: string }
+  trial: { state: 'idle' | 'running' | 'done' | 'failed'; id?: string; result?: TrialResult; error?: string; startedAt?: number; budgetMs?: number }
   overlay: OverlayCardState
 }
 
@@ -171,6 +177,18 @@ function createLocalStore<T>(initial: T): SnapshotStore<T> {
 const emptyCredentials = (): Record<CredentialId, Omit<CredentialState, 'text'>> =>
   Object.fromEntries(CREDENTIAL_IDS.map(id => [id, { configured: false, writable: true, loading: true }])) as Record<CredentialId, Omit<CredentialState, 'text'>>
 
+/** How often the card reads the status while a long operation (an install) runs. */
+const STATUS_POLL_MS = 1_500
+
+/**
+ * The longest a trial may take: the probe (`--version` and `--help`, 8 s each, cli/probe.ts) and then the search under the spec's
+ * own timeout (15 s when the draft has none). The progress bar is measured against it.
+ */
+export function trialBudgetMs(spec: unknown): number {
+  const timeout = (spec as { timeoutMs?: unknown } | null)?.timeoutMs
+  return 16_000 + (typeof timeout === 'number' && timeout >= 1_000 ? timeout : 15_000)
+}
+
 export class WebSearchSettingsController {
   private readonly staged = new Map<SettingField, Draft>()
   private readonly secretDrafts = new Map<CredentialId, string>()
@@ -184,13 +202,24 @@ export class WebSearchSettingsController {
   private credentialGeneration = 0
   private credentialRefSignature = ''
   private credentialStates = emptyCredentials()
-  private server: ServerState = { available: false, loading: false, failed: false, trial: { state: 'idle' }, overlay: { loading: false, failed: false, busy: false } }
+  private server: ServerState = { available: false, loading: false, failed: false, live: false, trial: { state: 'idle' }, overlay: { loading: false, failed: false, busy: false } }
   private trialGeneration = 0
+  /** Stops watching the synced Config (DSH 0.3.0+); a no-op otherwise. */
+  private readonly stopSync: () => void = () => {}
+  /** When the synced Config last changed (ms), to tell whether a save was already followed by a push. */
+  private lastSync = 0
 
   constructor(
     private readonly scope: ConfigForm<Record<string, unknown>>,
     private readonly ctx: Context,
+    synced?: SyncedConfig,
   ) {
+    if (synced) {
+      this.server = { ...this.server, live: true }
+      // Every top-level field the card edits; the Host only syncs the volatile ones and never a secret.
+      const fields = SPECS.map(spec => spec.field.split('.')[0]!)
+      this.stopSync = watchSynced(synced, fields, () => { this.lastSync = Date.now(); void this.refreshStatus() })
+    }
     this.store = createLocalStore(this.project())
     this.unsubscribe = scope.subscribe(() => {
       this.publish()
@@ -221,11 +250,21 @@ export class WebSearchSettingsController {
       const result = await rpc.call(RPC_CHANNEL, 'status', {})
       if (!result.ok) throw new Error(result.error.message)
       this.server = { ...this.server, available: true, loading: false, failed: false, status: result.value as StatusView }
+      // An install (or another long operation) is running: read again shortly, so its progress bar moves and its end shows.
+      if ((result.value as StatusView).operations?.some(op => op.endedAt === undefined)) this.pollStatus()
     } catch {
       // An older plugin build without the channel answers nothing useful: the card falls back to what it can tell by itself.
       this.server = { ...this.server, loading: false, failed: true }
     }
     this.publish()
+  }
+
+  private pollTimer: ReturnType<typeof setTimeout> | undefined
+  private disposed = false
+
+  private pollStatus(): void {
+    if (this.pollTimer !== undefined || this.disposed) return
+    this.pollTimer = setTimeout(() => { this.pollTimer = undefined; if (!this.disposed) void this.refreshStatus() }, STATUS_POLL_MS)
   }
 
   private setOverlay(patch: Partial<OverlayCardState>): void {
@@ -289,7 +328,7 @@ export class WebSearchSettingsController {
     const rpc = this.rpc()
     const generation = ++this.trialGeneration
     if (!rpc) { this.server = { ...this.server, trial: { state: 'failed', id: request.id, error: 'unavailable' } }; this.publish(); return }
-    this.server = { ...this.server, trial: { state: 'running', id: request.id } }
+    this.server = { ...this.server, trial: { state: 'running', id: request.id, startedAt: Date.now(), budgetMs: trialBudgetMs(request.spec) } }
     this.publish()
     let trial: ServerState['trial']
     try {
@@ -454,8 +493,16 @@ export class WebSearchSettingsController {
     this.saving = false
     this.failed = !landed
     this.publish()
-    // What is ready may have changed with the settings just saved (a custom CLI, a key, a chain).
-    if (landed) void this.refreshStatus()
+    // What is ready may have changed with the settings just saved (a custom CLI, a key, a chain). With the synced Config (0.3.0) the
+    // Host's push of the new values triggers that read; a save that changes nothing the Host syncs (a credential, a start-up-only
+    // field) gets no push, so the read happens anyway after a short wait.
+    if (landed) {
+      if (!this.server.live) void this.refreshStatus()
+      else {
+        const savedAt = Date.now()
+        setTimeout(() => { if (this.lastSync < savedAt) void this.refreshStatus() }, 1_500)
+      }
+    }
   }
 
   async refreshCredentials(): Promise<void> {
@@ -482,6 +529,9 @@ export class WebSearchSettingsController {
   }
 
   dispose(): void {
+    this.disposed = true
+    if (this.pollTimer !== undefined) clearTimeout(this.pollTimer)
+    this.stopSync()
     this.unsubscribe()
     this.listeners.clear()
     this.credentialGeneration += 1

@@ -15,20 +15,33 @@ import { fill, parseList, type Card, type LabelKey } from './field-rows.tsx'
 import { labelKey, SOURCE_DEFS } from './field-keys.ts'
 import type { WebSearchCardState } from './form.ts'
 import { styles as css } from './styles.ts'
-import { Badge, Btn, Dialog, type Tone } from './ui-kit.tsx'
+import { Badge, Btn, Dialog, ProgressBar, type Tone } from './ui-kit.tsx'
 
 /** Sources whose key is a credential the card can see (searxng and the like have none). */
 const KEYED_DEFS = SOURCE_DEFS.filter(def => def.credential)
 
 /** What the default chain rule reads from the staged settings: the list, the preferences, the ready common sources, the policy. */
-export function chainInputOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'>): ChainInput {
+export function chainInputOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'> & { server?: WebSearchCardState['server'] }): ChainInput {
   const text = (field: string): string => snapshot.fields[field as keyof typeof snapshot.fields]?.text ?? ''
-  const commonReady = SOURCE_DEFS.filter(def => def.common && def.credential && COMMON_SOURCE_IDS.includes(def.id) && snapshot.credentials[def.credential as keyof typeof snapshot.credentials]?.configured).map(def => def.id)
+  const commonReady = SOURCE_DEFS.filter(def => def.common && def.credential && COMMON_SOURCE_IDS.includes(def.id) && commonReadyOf(snapshot, def)).map(def => def.id)
   return { engines: parseList(text('engines')), priority: parseList(text('sources.priority')), disabled: parseList(text('sources.disabled')), commonReady, anonymousOnly: text('evidence.sourcePolicy') === 'anonymous-only' }
 }
 
+/**
+ * Whether a common source can run: the running plugin's own answer when the card has it (it also sees a DeepSeek account sign-in or
+ * key held by the DSH host, ctx.deepseekAuth), else whether the card can see the key in DSH credentials.
+ */
+function commonReadyOf(snapshot: Pick<WebSearchCardState, 'credentials'> & { server?: WebSearchCardState['server'] }, def: (typeof SOURCE_DEFS)[number]): boolean {
+  const live = snapshot.server?.status?.sources[def.id]
+  if (live) return live.available
+  return !!snapshot.credentials[def.credential as keyof typeof snapshot.credentials]?.configured
+}
+
+/** `DSH host (ctx.deepseekAuth): …` from the plugin's status: the credential is the host's, not a key the card can see. */
+const hostCredential = (source: string | undefined): boolean => !!source && source.startsWith('DSH host')
+
 /** The chain a plain search would try, from the staged settings; undefined when the draft leaves nothing to try. */
-export function chainOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'>): string[] | undefined {
+export function chainOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'> & { server?: WebSearchCardState['server'] }): string[] | undefined {
   try { return effectiveChain(chainInputOf(snapshot)) } catch { return undefined }
 }
 
@@ -70,7 +83,9 @@ export function SummaryBar({ card }: { card: Card }) {
   const view = card.useWebSearchPro(snapshot => ({
     chain: chainOf(snapshot)?.join(' › ') ?? '',
     keyed: KEYED_DEFS.filter(def => snapshot.credentials[def.credential as keyof typeof snapshot.credentials]?.configured).length,
-    common: SOURCE_DEFS.filter(def => def.common).map(def => ({ id: def.id, name: def.name, ready: !!snapshot.credentials[def.credential as keyof typeof snapshot.credentials]?.configured })),
+    common: SOURCE_DEFS.filter(def => def.common).map(def => ({ id: def.id, name: def.name, ready: commonReadyOf(snapshot, def), host: hostCredential(snapshot.server.status?.sources[def.id]?.credentialSource) })),
+    live: snapshot.server.live,
+    operations: snapshot.server.status?.operations ?? [],
     route: snapshot.fields.registerProvider.text === 'true', surface: snapshot.fields.toolSurface.text || 'indexed',
     judge: snapshot.fields['evidence.judge.mode'].text || 'off',
     pending: snapshot.server.status?.pendingRestart ?? [],
@@ -83,7 +98,8 @@ export function SummaryBar({ card }: { card: Card }) {
     <strong>{t('summaryTitle')}</strong>
     <Badge tone="neutral">{t('summaryChain')} {view.chain ? shown.join(' › ') : t('summaryChainEmpty')}</Badge>
     <Badge tone={view.keyed ? 'success' : 'neutral'}>{fill(t('summaryKeys'), { n: view.keyed, m: KEYED_DEFS.length })}</Badge>
-    {view.common.map(source => <Badge key={source.id} tone={source.ready ? 'success' : 'warning'}>{source.name} · {t('commonBadge')} · {source.ready ? t('summaryReady') : t('summaryNoKey')}</Badge>)}
+    {view.common.map(source => <Badge key={source.id} tone={source.ready ? 'success' : 'warning'}>{source.name} · {t('commonBadge')} · {source.ready ? (source.host ? t('summaryReadyHost') : t('summaryReady')) : t('summaryNoKey')}</Badge>)}
+    {view.live ? <span title={t('summaryLiveHelp')} data-wsp-live-sync><Badge tone="info">{t('summaryLive')}</Badge></span> : null}
     <Badge tone={view.route ? 'info' : 'neutral'}>{view.route ? t('summaryRouteOn') : t('summaryRouteOff')}</Badge>
     <Badge tone={JUDGE_TONE[view.judge] ?? 'neutral'}>{t('summaryJudge')} {view.judge}</Badge>
     <Badge tone="neutral">{t('summarySurface')} {view.surface}</Badge>
@@ -91,6 +107,9 @@ export function SummaryBar({ card }: { card: Card }) {
       <Badge tone="warning">{fill(t('summaryAgent'), { n: view.agent })}</Badge> · {t('summaryAgentOpen')}</button> : null}
     {view.pending.length ? <span data-wsp-pending-restart={view.pending.map(entry => entry.field).join(',')} title={view.pending.map(entry => entry.field + ': ' + fill(t('pendingRestartLine'), { running: entry.running || t('pendingEmpty'), configured: entry.configured || t('pendingEmpty') })).join('\n')}>
       <Badge tone="warning">{fill(t('summaryPendingRestart'), { n: view.pending.length })}: {view.pending.map(entry => entry.field).join(', ')}</Badge></span> : null}
+    {view.operations.map(op => op.endedAt === undefined
+      ? <ProgressBar key={op.id} data={op.kind} startedAt={op.startedAt} budgetMs={op.timeoutMs} label={fill(t('opInstalling'), { label: op.label })} text={(s, max) => fill(t('progressElapsed'), { s, max })} />
+      : <span key={op.id} data-wsp-op-done={op.outcome}><Badge tone={op.outcome === 'ok' ? 'success' : 'danger'}>{fill(t(op.outcome === 'ok' ? 'opInstalled' : 'opInstallFailed'), { label: op.label, detail: op.detail ?? '' })}</Badge></span>)}
     <button type="button" className={css.link} onClick={() => setOpen(true)} data-wsp-warnings-count={view.warnings.length}>
       {view.warnings.length ? <Badge tone="warning">{fill(t('summaryWarnings'), { n: view.warnings.length })}</Badge> : <span className={css.muted}>{t('summaryNoWarnings')}</span>} · {t('summaryDetails')}
     </button>

@@ -40,6 +40,7 @@ import { registerRpc } from './rpc.ts'
 import { OverlayStore, overlayFileFor } from './overlay.ts'
 import { liveFiberConfig } from './fiber-config.ts'
 import { pendingRestart, restartValues } from './restart.ts'
+import { longOps } from './long-ops.ts'
 
 export const name = 'web-search-pro'
 // `browser` (dsh-browser) is deliberately NOT injected: Cordis 4.0.4 treats every
@@ -106,10 +107,10 @@ export function apply(ctx: Context, config: Config): void {
   const router = new SearchRouter(ctx, resolved, store, dynamic, getBrowser)
   routerRef = router
   ctx.effect(() => () => router.dispose())
-  const fetchSvc = new FetchService(store, dynamic, getBrowser, () => router.deepseekAccess())
+  const fetchSvc = new FetchService(store, dynamic, getBrowser, signal => router.deepseekAccess(signal))
 
   //    The settings card's private RPC channel (live readiness, "Try it" of a custom CLI); only where the Host has the transport.
-  registerRpc(ctx, { router, dynamic, overlay, pendingRestart: pending })
+  registerRpc(ctx, { router, dynamic, overlay, pendingRestart: pending, longOps })
 
   // 5. Tools: `web_index` + `web_call` (or one tool per action with toolSurface=flat). The bundled
   //    `dsh-web-search-pro` skill is registered only when the Host has a skill registry. It must not be

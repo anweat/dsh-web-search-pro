@@ -25,6 +25,7 @@
 import { EngineError, type Engine, type EngineDeps, type EngineSource } from '../engines.ts';
 import { type ProviderResponse } from './http.ts';
 import type { ProviderAdapter, ProviderDescriptor } from './registry.ts';
+import { type DeepSeekCredential, type DeepSeekPath } from '../deepseek-auth.ts';
 export declare const DEEPSEEK_ROUTE_ID = "deepseek";
 export declare const DEEPSEEK_LABEL = "DeepSeek Search";
 export declare const DEEPSEEK_DEFAULT_BASE = "https://api.deepseek.com/v1/tools";
@@ -78,18 +79,20 @@ export declare const isRetryableStatus: (status: number) => boolean;
  * redacted and the length is capped. The service's `request_id` (what DeepSeek support asks for) is returned apart, so a message can
  * end with it instead of burying the cause.
  */
-export declare function errorParts(json: unknown, key: string | undefined): {
+export declare function errorParts(json: unknown, secrets: Secrets): {
     text: string;
     id?: string;
 };
+/** The credential value(s) a message must never contain: the plugin's key, or every header value of a host credential. */
+export type Secrets = string | readonly string[] | undefined;
 /** {@link errorParts} as one string: `message (request_id …)`. */
-export declare function detailOf(json: unknown, key: string | undefined): string;
+export declare function detailOf(json: unknown, key: Secrets): string;
 /**
  * Status -> error contract for Search. 401 / 403 are `ENGINE_AUTH`; 402 is `ENGINE_QUOTA` with the balance wording (never retried,
  * no cooldown: waiting does not refill a balance); 429 is `ENGINE_RATE_LIMIT` carrying `Retry-After`; 408 is a retryable
  * `ENGINE_TIMEOUT`; 400 / 404 / 413 are bad requests (not retryable); 5xx is a retryable `ENGINE_ERROR`. Never contains the key.
  */
-export declare function deepseekFailure(label: string, status: number, headers: Headers, json: unknown, key?: string): EngineError;
+export declare function deepseekFailure(label: string, status: number, headers: Headers, json: unknown, key?: Secrets, source?: DeepSeekCredential['source']): EngineError;
 /** Abort-aware wait. */
 export declare function defaultSleep(ms: number, signal?: AbortSignal): Promise<void>;
 type Transport = Pick<EngineDeps, 'allowProxyFakeIp' | 'fetchImpl' | 'lookup' | 'sleep'>;
@@ -100,7 +103,11 @@ export declare function retryWaitMs(res: Pick<ProviderResponse, 'headers'>, atte
  * tries in all, never longer than {@link DEEPSEEK_RETRY_WAIT_CAP_MS} per wait); every other answer is returned at once. Retries are
  * safe: both APIs are read-only and failed requests are not billed. Returns the final response (which may still be an error).
  */
-export declare function postWithRetry(label: string, url: string, key: string, body: unknown, transport: Transport, signal: AbortSignal | undefined): Promise<ProviderResponse>;
+export declare function postWithRetry(label: string, credential: DeepSeekCredential, body: unknown, transport: Transport, callerSignal: AbortSignal | undefined): Promise<ProviderResponse>;
+/** Which credential a call would use now: the router's resolver (host first, then the plugin key), else the plugin key alone. */
+export declare function deepseekSourceOf(deps: EngineDeps): DeepSeekCredential['source'] | undefined;
+/** The credential of one request: the router's resolver when it gave one, else the plugin key from `sourceKeys`. */
+export declare function deepseekCredential(deps: EngineDeps, path: DeepSeekPath, signal?: AbortSignal): Promise<DeepSeekCredential | undefined>;
 export declare function deepseekEngine(deps: EngineDeps): Engine;
 /** A Fetch API failure. `code` names what DeepSeek did; none of them describes the TARGET page's own HTTP status. */
 export declare class DeepSeekFetchError extends Error {
@@ -112,9 +119,12 @@ export declare class DeepSeekFetchError extends Error {
  * Status -> error for Fetch. 403 and 404 are DeepSeek's own verdicts (security policy; no usable content), and the message opens by
  * saying so: it is not the target page's HTTP status. The request id comes last.
  */
-export declare function deepseekFetchFailure(status: number, headers: Headers, json: unknown, key?: string): DeepSeekFetchError;
+export declare function deepseekFetchFailure(status: number, headers: Headers, json: unknown, key?: Secrets, source?: DeepSeekCredential['source']): DeepSeekFetchError;
 export interface DeepSeekFetchAccess extends Transport {
-    apiKey: string;
+    /** The credential of this request (host or plugin key), already bound to its endpoint. */
+    credential?: DeepSeekCredential;
+    /** Without `credential`: the plugin key, sent to {@link baseUrl}. */
+    apiKey?: string;
     /** Endpoint base, default {@link DEEPSEEK_DEFAULT_BASE}. */
     baseUrl?: string;
     usage?: EngineDeps['usage'];

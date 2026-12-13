@@ -25,4 +25,9 @@ export type SettingsCardProps = PropsLocale<typeof NS> & {
     runTrial: (request: TrialRequest) => void;
     clearTrial: () => void;
 };
-export declare function apply(ctx: Context): void;
+/**
+ * `config`: on DSH 0.3.0+ the running plugin's volatile settings, one live reference per field (synced plugin configuration); on
+ * 0.2.x nothing useful. The card works either way: configuration is always read and written through `configForms`, the synced
+ * values only tell the card when the running plugin's settings changed so its live readiness is read again.
+ */
+export declare function apply(ctx: Context, config?: unknown): void;

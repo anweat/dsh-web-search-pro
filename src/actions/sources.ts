@@ -5,7 +5,8 @@
  */
 
 import { browserLaunchReadiness, browserState } from '../browser-access.ts'
-import { defaultInstaller, detectDeps, installDep } from '../deps.ts'
+import { defaultInstaller, detectDeps, installDep, INSTALL_TIMEOUT_MS } from '../deps.ts'
+import { longOps } from '../long-ops.ts'
 import { verificationTag } from '../cli/spec.ts'
 import { judgeStatus, type JudgeStatus } from '../pipeline/judge-status.ts'
 import { resolveAllRubrics } from '../pipeline/rubrics.ts'
@@ -40,7 +41,7 @@ const PROVIDER_REPORT_SCHEMA: OutputNode = {
       installation: { type: 'string' }, version: { type: 'string' }, credential: { type: 'string' }, reason: { type: 'string' }, verification: { type: 'string', required: true }, confidence: { type: 'number' },
     } } },
     readiness: { type: 'object', additionalProperties: false, properties: {
-      available: { type: 'boolean', required: true }, state: { type: 'string' }, installation: { type: 'string' }, credential: { type: 'string' }, health: { type: 'string' }, reason: { type: 'string' }, diagnosticCode: { type: 'string' },
+      available: { type: 'boolean', required: true }, state: { type: 'string' }, installation: { type: 'string' }, credential: { type: 'string' }, credentialSource: { type: 'string' }, health: { type: 'string' }, reason: { type: 'string' }, diagnosticCode: { type: 'string' },
       lastLocalCheck: { type: 'string' }, lastRemoteSuccess: { type: 'string' }, lastError: { type: 'string' }, cooldownUntil: { type: 'string' },
     } },
   },
@@ -109,14 +110,16 @@ export function twitterGate(cfg: Pick<ResolvedConfig, 'enableCliBackends' | 'age
  * The "常用" (common) sources and whether each can run now. Without a key it is not in the default chain; the line says how to configure it.
  * `providers` is the registry report; a stub router without one reports none.
  */
-export function commonSources(providers: ProviderReport[] | undefined): { common?: { id: string; label: string; ready: boolean; setup?: string }[] } {
+export function commonSources(providers: ProviderReport[] | undefined): { common?: { id: string; label: string; ready: boolean; credentialSource?: string; setup?: string }[] } {
   const common = (providers ?? []).filter(p => p.common)
   if (!common.length) return {}
   return {
     common: common.map(p => {
       const ready = p.readiness.available && p.readiness.credential === 'configured'
       const env = p.requirements.find(r => r.kind === 'key')?.env ?? []
-      return { id: p.route, label: p.label, ready, ...ready ? {} : { setup: 'set ' + (env.length ? '$' + env.join(' or $') + ' (or a DSH credentials ref / the settings key field)' : 'its key') } }
+      const source = p.readiness.credentialSource
+      const host = p.route === 'deepseek' ? 'sign in to DeepSeek or add the API key in DSH (DSH 0.3.0+, used through ctx.deepseekAuth), or ' : ''
+      return { id: p.route, label: p.label, ready, ...source ? { credentialSource: source } : {}, ...ready ? {} : { setup: host + 'set ' + (env.length ? '$' + env.join(' or $') + ' (or a DSH credentials ref / the settings key field)' : 'its key') } }
     }),
   }
 }
@@ -152,7 +155,7 @@ export const SOURCES_ACTIONS: ActionDef[] = [
         notes: { type: 'array', items: { type: 'string' } },
         pendingRestart: PENDING_RESTART_SCHEMA,
         overlay: OVERLAY_STATE_SCHEMA,
-        sources: { type: 'object', additionalProperties: false, properties: { policy: { type: 'string', required: true }, priority: { type: 'array', required: true, items: { type: 'string' } }, disabled: { type: 'array', required: true, items: { type: 'string' } }, confidence: { type: 'object', additionalProperties: true }, common: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', required: true }, label: { type: 'string', required: true }, ready: { type: 'boolean', required: true }, setup: { type: 'string' } } } } } },
+        sources: { type: 'object', additionalProperties: false, properties: { policy: { type: 'string', required: true }, priority: { type: 'array', required: true, items: { type: 'string' } }, disabled: { type: 'array', required: true, items: { type: 'string' } }, confidence: { type: 'object', additionalProperties: true }, common: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', required: true }, label: { type: 'string', required: true }, ready: { type: 'boolean', required: true }, credentialSource: { type: 'string' }, setup: { type: 'string' } } } } } },
         evidence: EVIDENCE_STATUS_SCHEMA,
       },
     },
@@ -203,18 +206,18 @@ export const SOURCES_ACTIONS: ActionDef[] = [
       }
     },
     render(value) {
-      const v = value as { engines: { id: string; available: boolean; state: string; reason?: string; lastError?: string }[]; providers?: ProviderReport[]; notes?: string[]; pendingRestart?: PendingRestart[]; overlay?: { revision: number; keys: string[]; valid: boolean; problem?: string }; sources?: { policy: string; priority: string[]; disabled: string[]; confidence?: Record<string, number>; common?: { id: string; label: string; ready: boolean; setup?: string }[] }; cli: { id: string; available: boolean; path?: string; note?: string; installation?: string; version?: string; verification?: string }[]; browser?: { available: boolean; state: string; reason?: string; launch?: { ready: boolean; source?: string; path?: string; advice?: string } }; webRoute?: ProviderState; evidence?: { scorer: string; jevMode: string; mode?: string; decides?: string; modeNote?: string; rubrics: { id: string; version: string; overridden: boolean; hash: string }[]; diagnostics?: string[]; provider?: JudgeStatus['provider']; providers?: string[]; coverage?: JudgeStatus['coverage']; usage?: JudgeStatus['usage'] } }
+      const v = value as { engines: { id: string; available: boolean; state: string; reason?: string; lastError?: string }[]; providers?: ProviderReport[]; notes?: string[]; pendingRestart?: PendingRestart[]; overlay?: { revision: number; keys: string[]; valid: boolean; problem?: string }; sources?: { policy: string; priority: string[]; disabled: string[]; confidence?: Record<string, number>; common?: { id: string; label: string; ready: boolean; credentialSource?: string; setup?: string }[] }; cli: { id: string; available: boolean; path?: string; note?: string; installation?: string; version?: string; verification?: string }[]; browser?: { available: boolean; state: string; reason?: string; launch?: { ready: boolean; source?: string; path?: string; advice?: string } }; webRoute?: ProviderState; evidence?: { scorer: string; jevMode: string; mode?: string; decides?: string; modeNote?: string; rubrics: { id: string; version: string; overridden: boolean; hash: string }[]; diagnostics?: string[]; provider?: JudgeStatus['provider']; providers?: string[]; coverage?: JudgeStatus['coverage']; usage?: JudgeStatus['usage'] } }
       const mark = (e: { available: boolean; state: string }): string => (e.state === 'login_unverified' || e.state === 'needs_login' ? '⚠ ' : e.available ? '✅ ' : '❌ ')
       const lines = v.engines.map(e => mark(e) + e.id + ' [' + e.state.replace('_', ' ') + ']' + (e.lastError || e.reason ? ' — ' + (e.lastError ?? e.reason) : ''))
       for (const p of v.providers ?? []) {
         const r = p.readiness
-        const dims = [r.installation && 'installation=' + r.installation, r.credential && 'credential=' + r.credential, r.health && 'health=' + r.health, r.state && 'state=' + r.state].filter(Boolean).join(' ')
+        const dims = [r.installation && 'installation=' + r.installation, r.credential && 'credential=' + r.credential + (r.credentialSource && r.credentialSource !== 'none' ? ' (' + r.credentialSource + ')' : ''), r.health && 'health=' + r.health, r.state && 'state=' + r.state].filter(Boolean).join(' ')
         lines.push('  ' + (p.kind === 'platform' ? 'platform ' : 'provider ') + p.route + (p.id !== p.route ? ' (' + p.id + ')' : '') + ': ' + dims + ' · ' + (p.languages.join('/') || '*') + ' · ' + p.taskProfiles.join('/') + (p.costTier ? ' · ' + p.costTier : '') + (p.common ? ' · 常用 (common)' : '') + (p.confidence !== undefined && p.confidence < 1 ? ' · confidence ' + p.confidence : '') + (p.sourceFamily ? ' · family ' + p.sourceFamily : '') + (p.unverified ? ' · [not verified live]' : '') + (r.available ? '' : ' [' + (r.reason ?? 'unavailable') + ']'))
         for (const leg of p.chain ?? []) lines.push('    ' + leg.order + '. ' + leg.id + ' [' + leg.state + (leg.version ? ' ' + leg.version : '') + '] ' + (verificationTag(leg.verification) ?? leg.verification) + (leg.confidence !== undefined && leg.confidence < 1 ? ' · confidence ' + leg.confidence : '') + (leg.reason ? ' — ' + leg.reason : ''))
         const b = p.budget
         if (b) lines.push('    request budget ' + p.route + ': ' + [b.total && 'total ' + b.total.used + '/' + b.total.limit + ' (' + b.total.remaining + ' left)', b.daily && 'today ' + b.daily.used + '/' + b.daily.limit + ' (' + b.daily.remaining + ' left)'].filter(Boolean).join(', ') + (b.exhausted ? ' — used up: skipped, the plan falls back to other sources' : ''))
       }
-      for (const c of v.sources?.common ?? []) lines.push('常用 (common) source ' + c.id + ' (' + c.label + '): ' + (c.ready ? 'key found, leads the default order unless you set sources.priority / disabled or pass engines' : 'no key, not in the default chain' + (c.setup ? ' — ' + c.setup : '')))
+      for (const c of v.sources?.common ?? []) lines.push('常用 (common) source ' + c.id + ' (' + c.label + '): ' + (c.ready ? (c.credentialSource ? 'credential: ' + c.credentialSource : 'key found') + ', leads the default order unless you set sources.priority / disabled or pass engines' : 'no key, not in the default chain' + (c.setup ? ' — ' + c.setup : '')))
       if (v.sources) lines.push('source strategy: policy=' + v.sources.policy + (v.sources.priority.length ? ', priority: ' + v.sources.priority.join(' > ') : '') + (v.sources.disabled.length ? ', disabled: ' + v.sources.disabled.join(', ') : '') + (v.sources.confidence ? ', confidence: ' + Object.entries(v.sources.confidence).map(([id, c]) => id + '=' + c).join(', ') : ''))
       lines.push(...(v.notes ?? []).map(n => '  ⚠ ' + n))
       lines.push(...(v.pendingRestart ?? []).map(entry => '  ⚠ ' + pendingRestartLine(entry) + '；重启插件后生效'))
@@ -285,8 +288,16 @@ export const SOURCES_ACTIONS: ActionDef[] = [
     examples: [{ args: { backend: 'yt-dlp' } }],
     async execute(args) {
       const installer = args.installer ?? defaultInstallerFor(args.backend)
-      const result = await installDep(args.backend, installer)
-      return { install: { ...result } }
+      // The settings card shows a progress bar while this runs (long-ops.ts): it can take minutes.
+      const op = longOps.start('install', args.backend + ' (' + installer + ')', INSTALL_TIMEOUT_MS)
+      try {
+        const result = await installDep(args.backend, installer)
+        op.end(result.code === 0 && !result.timedOut ? 'ok' : 'failed', result.timedOut ? 'timed out' : result.code === 0 ? undefined : 'exit ' + result.code)
+        return { install: { ...result } }
+      } catch (error) {
+        op.end('failed', error instanceof Error ? error.message : String(error))
+        throw error
+      }
     },
     render(value) {
       const v = value as { install: { code: number; stdout: string; stderr: string; timedOut: boolean } }

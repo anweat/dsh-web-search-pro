@@ -9,11 +9,33 @@
  * @module web-search-pro/client/ui-kit
  */
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Modal, Switch, Tag, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { styles as css } from './styles.ts'
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'outline'
+
+/**
+ * A progress bar for an operation the user waits on (DSH 0.3.0 plugin guideline), measured against the time the operation may take
+ * at most: the bar fills with elapsed / budget and stops at 95% until the operation ends, because time is all the plugin can measure.
+ * `text(seconds, maxSeconds)` writes the line under it. Ticks twice a second while mounted; a reduced-motion preference is honoured by
+ * the stylesheet (no transition).
+ */
+export function ProgressBar(props: { startedAt: number; budgetMs: number; label: string; text: (seconds: number, maxSeconds: number) => string; data?: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [])
+  const elapsed = Math.max(0, now - props.startedAt)
+  const percent = Math.min(95, Math.round(elapsed / Math.max(1, props.budgetMs) * 100))
+  return <div className="wsp-progress" data-wsp-progress={props.data ?? ''}>
+    <div className="wsp-progress-track" role="progressbar" aria-label={props.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <div className="wsp-progress-fill" style={{ width: percent + '%' }} />
+    </div>
+    <span className="wsp-progress-text">{props.label} · {props.text(Math.floor(elapsed / 1000), Math.ceil(props.budgetMs / 1000))}</span>
+  </div>
+}
 
 /** A read-only badge. */
 export function Badge(props: { tone?: Tone; children: ReactNode }) {

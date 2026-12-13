@@ -2,6 +2,20 @@
 
 ## 未发布
 
+## 0.3.1（2026-12-13）
+
+**用户能得到什么：** 在 DSH 0.3.0 上，DeepSeek Search / Fetch 直接用你在 DSH 里登录的 DeepSeek 账号或填的 API key，不用再给插件单独配 key；设置卡片随配置实时刷新，安装依赖、自定义 CLI 试运行有进度条；可以从插件市场索引安装。支持的宿主范围不变，没有 Config schema 变化。
+
+**谁应该升级：** DSH 0.3.0 线上用 DeepSeek 来源的用户。0.2.x 宿主上行为与 0.3.0 版相同（宿主没有 `ctx.deepseekAuth`，DeepSeek 照旧用插件自己的 key），可升可不升。
+
+- **DeepSeek 凭据优先用宿主的 `ctx.deepseekAuth`：** DeepSeek Search 引擎和 DeepSeek Fetch 先向宿主要凭据（`consumer: web-search-pro`，`accepts: ['api-key', 'account']`，目标路径 `/v1/tools/search`、`/v1/tools/fetch`；自定义 `deepseekBaseUrl` 时按 URL 申请），API key 和账号登录都支持；宿主没有这项服务、没有可用凭据或授权失败时，回落到插件自己的 key（设置项、凭据引用、环境变量）。宿主凭据 401 时通知宿主作废这份凭据，错误信息提示到 DSH 里重新登录或填 key。`sources.status` / `config.inspect` 的 DeepSeek 一行写明凭据来源（`credential=configured (DSH host (ctx.deepseekAuth): DeepSeek account sign-in)` 等），结构化结果多一个 `credentialSource` 字段；设置卡片的摘要也显示“已就绪（DSH 宿主凭据）”。`ctx.deepseekAuth` 从 DSH `0.2.3-alpha.1` 起才有，0.2.0 ~ 0.2.2 线宿主上走插件 key 的旧路径（[DSH 0.3.0 变更分析](docs/dsh-0.3.0-analysis.md) 第 4 节说 0.2.2 也有，经核对不对）。
+- **设置卡片读配置随宿主实时同步：** DSH 0.3.0 把配置的 volatile 字段直接同步到前端（`apply(ctx, config)` 收到每个顶层字段的同步引用），卡片订阅它们：别处（另一个窗口、agent 的 `config.set`、改配置文件）改了配置，卡片的表单与状态摘要随之刷新，摘要上有“实时同步”标记；保存后等宿主推送，1.5 秒内没收到再补拉一次状态。卡片读配置一直走宿主的 `configForms`，RPC 通道只留下必须后端算的 `status`、`overlay`、`overlay.revoke`、`trial`。0.2.x 宿主没有同步引用，走原来的“保存后刷新”。
+- **耗时操作的进度：** `sources.install`（安装依赖）在后台登记一个进行中的操作，卡片在它进行期间每 1.5 秒拉一次状态，摘要显示进度条（按安装超时 180 秒估算，最多到 95%），结束后显示“已安装”或“安装失败”一分钟；自定义 CLI 试运行显示同样的进度条（按该 CLI 的超时估算）。宿主的工具接口目前没有进度回报，所以是估算的时间进度，不是真实完成度。
+- **`engines.dsh`：** `package.json` 加 `engines.dsh`，集中声明支持的宿主范围 `>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0`，与各 dsh peer 相同；peer 保留（0.2.0-rc.2 宿主不读 `engines.dsh`）。`test:peers` 检查 `engines.dsh` 存在、与每个受管 peer 一致、放行受支持基线、拒绝拒绝列表。
+- **插件市场：** 包里加 `locale/en.json`、`locale/zh.json`（插件市场显示的名称和简介）与 `assets/icon.svg`（`package.json` 的 `icon`）；仓库新增 [`market/`](market/README.md)：用上游参考生成器生成的索引 `market/index.json`，列出 dsh-web-search-pro 与 `@anweat/dsh-browser` 在 npm 上的各版本及其 `engines.dsh`，可在 DSH 0.3.0 的“自定义插件索引”里以 Git 来源添加。
+- **文档：** README（中英文）、`docs/guide/settings-panel.md` 等按 DSH 0.3.0 界面改写：设置卡片在插件详情页；DeepSeek 凭据顺序；实时同步与进度条。
+- **真实宿主验证（隔离 `DSH_HOME`）：** 0.3.0-rc.1 上凭据来源、卡片实时同步、试运行进度条、插件市场添加索引并从 npm 安装 `@anweat/dsh-browser` 都通过；0.2.2-rc.5 上回落到插件 key。用宿主凭据真的请求 DeepSeek、账号登录、安装依赖的进度条没有实测。记录见 [docs/validation/2026-12-13-wsp-0.3.1.md](docs/validation/2026-12-13-wsp-0.3.1.md)。
+
 ## 0.3.0（2026-12-13）
 
 **用户能得到什么：** 插件现在能在 DSH 0.3.0 线（`0.3.0-rc.1` 起）上安装和运行，同时继续支持 0.2.0-rc.2、0.2.1-rc.2 ~ rc.5 与 0.2.2 线。没有 Config schema 变化，没有运行时行为变化：发布包里的 `lib/` 与 0.2.4 逐字节相同，变化只在 `package.json` 的 peer 范围（以及开发依赖、测试和文档）。
@@ -48,7 +62,7 @@
 先确认宿主是 `dsh-v0.2.0-rc.2`、`dsh-v0.2.1-rc.2` ~ `rc.5`、`dsh-v0.2.2-rc.1` 起或 `dsh-v0.3.0-rc.1` 起，浏览器插件（如果装了）与宿主线匹配：0.2.1 线宿主上 `@anweat/dsh-browser` 0.2.2 起即可；0.2.2 线宿主上请用 0.2.3 或更新；0.3.0 线宿主上要用声明支持 DSH 0.3.0 的版本；0.2.0-rc.2 宿主上 0.2.0 / 0.2.1 也可以。两者都需要作为 profile 的直接依赖。
 
 ```bash
-dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.0
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
 ```
 
 > **不再支持旧线**：宿主仍是 DSH 0.1.x，或浏览器插件仍是 `@anweat/dsh-browser` 0.1.x，请不要升级。只升级本插件、保留旧浏览器插件时，本插件照常工作，但所有浏览器相关能力都会返回 `CAPABILITY_UNAVAILABLE`，`sources.status` 显示 `browser: legacy (unsupported)`。

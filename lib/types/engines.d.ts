@@ -11,6 +11,7 @@ import { type BrowserMethod } from './browser-access.ts';
 import type { CustomPlatformSpec } from './config.ts';
 import { type ExaSearchRequest } from './exa-client.ts';
 import { EngineError } from './engine-error.ts';
+import type { DeepSeekCredential, DeepSeekCredentialState, DeepSeekPath } from './deepseek-auth.ts';
 /**
  * A source row as an engine returns it: the host's `WebSearchSource` plus the provider's own quality signals, when it has any
  * (DeepSeek Search: `rerank_score` 0..3 and `authority` 0..4). They travel with the row as source metadata and are one small
@@ -109,6 +110,14 @@ export interface EngineDeps {
         address: string;
         family?: number;
     }[]>;
+    /**
+     * DeepSeek Search / Fetch credentials (router): the host's `ctx.deepseekAuth` first, then the plugin's own key. `state` is
+     * checked without releasing anything; `authorize` releases one credential for one request. Absent: `sourceKeys.deepseek` alone.
+     */
+    deepseek?: {
+        state: DeepSeekCredentialState;
+        authorize(path: DeepSeekPath, signal?: AbortSignal): Promise<DeepSeekCredential | undefined>;
+    };
     /** API keys of the keyed sources by route id (`tavily`, `brave`, ...): config literal -> credentials ref -> environment (router). */
     sourceKeys?: Readonly<Record<string, string>>;
     /** Base URL overrides of the keyed sources by route id (settings `keyedSources.<id>.baseUrl`). */

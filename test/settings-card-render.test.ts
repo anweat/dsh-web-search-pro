@@ -241,3 +241,36 @@ test('the sources list is pinned to the provider registry: ids, tiers, the commo
   for (const id of KEYED_SOURCE_IDS) assert.ok(SOURCE_DEFS.some(def => def.id === id), `${id} has a row`)
   assert.deepEqual(SOURCE_DEFS.filter(def => def.common).map(def => def.id), ['deepseek'])
 })
+
+test('DSH 0.3.0 follow-ups in the summary: the live-sync mark, DeepSeek ready on the host credential, and an install with a progress bar or its outcome', async () => {
+  const { controller } = harness(undefined, {})
+  await controller.refreshCredentials()
+  const base = controller.snapshot()
+  controller.dispose()
+  const now = Date.now()
+  const state = {
+    ...base,
+    server: {
+      ...base.server, live: true, available: true,
+      status: {
+        sources: { deepseek: { available: true, confidence: 1, credentialSource: 'DSH host (ctx.deepseekAuth): DeepSeek account sign-in' } }, legs: {},
+        operations: [
+          { id: 'install-1', kind: 'install', label: 'yt-dlp (uv)', startedAt: now - 30_000, timeoutMs: 180_000 },
+          { id: 'install-2', kind: 'install', label: 'bili (pipx)', startedAt: now - 90_000, timeoutMs: 180_000, endedAt: now - 5_000, outcome: 'failed', detail: 'exit 1' },
+        ],
+      },
+    },
+  }
+  for (const lang of ['zh', 'en'] as const) {
+    const { html, missingKeys } = renderCard!(state, lang)
+    assert.deepEqual(missingKeys, [])
+    const doc = parse(html)
+    assert.ok(doc.querySelector('[data-wsp-live-sync]'), 'live mark')
+    const bar = doc.querySelector('[data-wsp-progress="install"] [role="progressbar"]')!
+    assert.ok(bar, 'a running install has a progress bar')
+    assert.equal(bar.getAttribute('aria-valuenow'), '17', '30 s of a 180 s budget')
+    assert.match(doc.querySelector('[data-wsp-progress="install"]')!.text, lang === 'zh' ? /正在安装 yt-dlp \(uv\) · 已用 30 秒，最长约 180 秒/ : /Installing yt-dlp \(uv\) · 30s so far, at most about 180s/)
+    assert.match(doc.querySelector('[data-wsp-op-done="failed"]')!.text, /bili \(pipx\).*exit 1/)
+    assert.match(doc.querySelector('[data-wsp-summary]')!.text, lang === 'zh' ? /已就绪（用 DSH 的 DeepSeek 登录或 Key）/ : /ready \(DeepSeek sign-in or key from DSH\)/)
+  }
+})

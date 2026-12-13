@@ -15,8 +15,8 @@
 
 | 项 | 范围 |
 |---|---|
-| dsh-web-search-pro | `0.3.0` |
-| DSH 宿主（peer） | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`；实测 `0.2.0-rc.2`、`0.2.1-rc.3`、`0.2.1-rc.4`、`0.2.1-rc.5`、`0.2.2-rc.1`、`0.2.2-rc.5`、`0.3.0-rc.1` |
+| dsh-web-search-pro | `0.3.1` |
+| DSH 宿主（`engines.dsh`，与 dsh peer 同一范围） | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`；实测 `0.2.0-rc.2`、`0.2.1-rc.3`、`0.2.1-rc.4`、`0.2.1-rc.5`、`0.2.2-rc.1`、`0.2.2-rc.5`、`0.3.0-rc.1` |
 | cordis（peer） | `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0`（0.2.2 线宿主带 4.1.x，0.3.0 线带 4.2.x） |
 | 可选配套 `@anweat/dsh-browser` | `^0.2.0 \|\| ^0.3.0`（0.2.1 线宿主上必须是 `0.2.2` 起；0.2.2 线宿主上请用 `0.2.3` 或更新；0.3.0 线宿主上要用声明支持 DSH 0.3.0 的版本） |
 | DSH 0.1.x 宿主或 dsh-browser 0.1.x | 固定使用 `dsh-web-search-pro@0.1.15`，不再更新 |
@@ -31,13 +31,15 @@
 
 ```bash
 # 只要搜索：
-dsh plugin --profile web add dsh-web-search-pro@0.3.0
+dsh plugin --profile web add dsh-web-search-pro@0.3.1
 # 还要读取渲染页 / 浏览器平台：连同可选的浏览器插件一起装（两者都必须是 profile 的直接依赖）
-dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.0
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
 dsh --profile web
 ```
 
-**DSH Desktop**：Desktop 的 profile 由应用管理，CLI 不能操作它。打开**插件**页 → **Add plugin**，填包名（可带版本，如 `dsh-web-search-pro@0.3.0`，写法同上面 `add` 后面那段）→ Install；对话框里还能选 **Registry**。非官方插件升级 = 先卸载再重装；国内镜像（如 npmmirror）可能晚同步，装不到新版本时把 Registry 换成 `https://registry.npmjs.org`。
+**DSH Desktop**：Desktop 的 profile 由应用管理，CLI 不能操作它。打开**插件**页 → **Add plugin**，填包名（可带版本，如 `dsh-web-search-pro@0.3.1`，写法同上面 `add` 后面那段）→ Install；对话框里还能选 **Registry**。非官方插件升级 = 先卸载再重装；国内镜像（如 npmmirror）可能晚同步，装不到新版本时把 Registry 换成 `https://registry.npmjs.org`。
+
+**插件市场（DSH 0.3.0 起，实验功能）**：打开**插件** → **实验性插件** → **自定义插件索引**，打开它的开关；插件页出现**发现**标签页后点**添加索引源**，填 `git+https://github.com/anweat/dsh-web-search-pro.git?path=market%2Findex.json`（本仓库 `market/index.json`，同时列出本插件和 `@anweat/dsh-browser`，版本来自 npm，每个版本带 `engines.dsh`，宿主据此判断与当前 DSH 是否兼容）。宿主从 GitHub（`raw.githubusercontent.com`）读这个文件，需要能访问 GitHub。索引怎么生成见 [market/README.md](./market/README.md)。
 
 **本地目录 / tarball（开发用）**：`dsh plugin --profile web add ../dsh-browser ./dsh-web-search-pro`。
 
@@ -45,9 +47,9 @@ dsh --profile web
 
 ## 第一次使用
 
-- **设置卡片**：`设置 → 插件 → 插件配置 → Web Search Pro`。顶部的状态摘要显示实际尝试顺序的默认引擎链、已配置 Key 的来源数、DeepSeek 是否就绪、待重启项等。
+- **设置卡片**：DSH 0.3.0 起在 `插件 → 已安装插件 → Web Search Pro 增强搜索`（启用插件市场后是“已安装”标签；插件详情页，卡片在 README 下面）；DSH 0.2.x 在 `设置 → 插件 → 插件配置 → Web Search Pro`。顶部的状态摘要显示实际尝试顺序的默认引擎链、已配置 Key 的来源数、DeepSeek 是否就绪（以及凭据来自 DSH 还是插件自己的 Key）、待重启项等；0.3.0 上还有“实时同步”标记，安装依赖时显示进度条。
 - **查看后端**：让模型调用 `web_call` 的 `sources.status`，每个来源 / 平台的就绪状态和被跳过的原因都在里面。
-- **来源与密钥**：网页搜索和证据管线装完即用（ddg / bing 免 Key）。有 `DEEPSEEK_API_KEY` 时，默认搜索会先用**按请求计费**的 DeepSeek 搜索；不想用就在 `sources.disabled` 里写 `deepseek`。Exa、Jina、博查、GitHub 等 Key 在设置卡片的“来源”分组里写入（存进 DSH Credentials，不读回明文）。
+- **来源与密钥**：网页搜索和证据管线装完即用（ddg / bing 免 Key）。DeepSeek 凭据就绪时，默认搜索会先用**按请求计费**的 DeepSeek 搜索：DSH 0.3.0 起先用 DSH 自己的 DeepSeek 授权（`ctx.deepseekAuth`，API Key 或 DeepSeek 账号登录都行），没有再用插件自己的 Key（设置卡片里的 Key、凭据引用或 `DEEPSEEK_API_KEY`），0.2.x 宿主只有后者，`sources.status` 会写明用的是哪一种；不想用就在 `sources.disabled` 里写 `deepseek`。Exa、Jina、博查、GitHub 等 Key 在设置卡片的“来源”分组里写入（存进 DSH Credentials，不读回明文）。
 - **开箱默认值**：默认关闭 Jev（`evidence.jevMode: off`，证据评分用本地规则，不调用任何模型，也不需要任何模型 Key）；只有配置了博查 Key 才会使用博查。
 - **可选依赖**：浏览器插件 `@anweat/dsh-browser`（`read.snapshot`、`read.fetch mode=playwright`、搜索页类平台；有 Chrome / Edge 就直接用，不用下载 Chromium）；`npm i -g @jackwener/opencli` 加它的 Browser Bridge 扩展（小红书 / 知乎 / Reddit / X，用你日常 Chrome 的登录态，见 [平台登录态](https://github.com/anweat/dsh-web-search-pro/blob/master/docs/guide/platform-login.md)）；bili、yt-dlp、gh 等 CLI 由 `sources.deps` 检测。
 

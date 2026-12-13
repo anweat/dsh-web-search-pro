@@ -36,7 +36,14 @@ export declare const zh: {
     readonly summaryChainEmpty: "（空）";
     readonly summaryKeys: "已配置 Key 的来源 {n}/{m}";
     readonly summaryReady: "已就绪";
+    readonly summaryReadyHost: "已就绪（用 DSH 的 DeepSeek 登录或 Key）";
     readonly summaryNoKey: "未配置 Key";
+    readonly progressElapsed: "已用 {s} 秒，最长约 {max} 秒";
+    readonly opInstalling: "正在安装 {label}";
+    readonly opInstalled: "{label} 安装完成";
+    readonly opInstallFailed: "{label} 安装失败 {detail}";
+    readonly summaryLive: "实时同步";
+    readonly summaryLiveHelp: "运行中的插件设置一变（在这里保存、在别的窗口保存或手改配置文件），状态就自动重新读取。需要 DSH 0.3.0 及以上。";
     readonly summaryRouteOn: "内置 web 工具：经本插件";
     readonly summaryRouteOff: "内置 web 工具：未接入";
     readonly summaryJudge: "评分模型";
@@ -120,7 +127,7 @@ export declare const zh: {
     readonly sourceMetaNoUrl: "未设置地址";
     readonly sourceDialogTitle: "{name}";
     readonly sourceResetAll: "恢复本项默认";
-    readonly sourceNoteDeepseek: "DeepSeek 搜索 / 抓取，“常用”来源：有 Key 时中英文都排第一。按请求计费：每 1000 次成功请求 $0.75，空结果与失败不计费；插件直接调用按会计费处理。与 DeepSeek 模型用同一个 DEEPSEEK_API_KEY。页面读取开关在“常用”组。";
+    readonly sourceNoteDeepseek: "DeepSeek 搜索 / 抓取，“常用”来源：有 Key 时中英文都排第一。按请求计费：每 1000 次成功请求 $0.75，空结果与失败不计费；插件直接调用按会计费处理。凭据顺序：DSH 0.3.0 起先用 DSH 自己的 DeepSeek 授权（API Key 或 DeepSeek 账号登录，二者都行），没有再用这里或 DEEPSEEK_API_KEY 的 Key。页面读取开关在“常用”组。";
     readonly sourceNoteBocha: "博查：中文搜索，付费。账号没有搜索余额时返回 403。";
     readonly sourceNoteExa: "Exa：有 Key 走原生 API；没有 Key 时可经 mcporter 的 MCP 回退。";
     readonly sourceNoteJina: "Jina：搜索与页面读取；每个新 Key 有一次性免费额度。";
@@ -589,7 +596,14 @@ export declare const en: {
     readonly summaryChainEmpty: "(empty)";
     readonly summaryKeys: "Sources with a key {n}/{m}";
     readonly summaryReady: "ready";
+    readonly summaryReadyHost: "ready (DeepSeek sign-in or key from DSH)";
     readonly summaryNoKey: "no key";
+    readonly progressElapsed: "{s}s so far, at most about {max}s";
+    readonly opInstalling: "Installing {label}";
+    readonly opInstalled: "{label} installed";
+    readonly opInstallFailed: "{label} install failed {detail}";
+    readonly summaryLive: "live";
+    readonly summaryLiveHelp: "The status is read again whenever the running plugin's settings change (saved here, in another window, or in the profile file). Needs DSH 0.3.0 or later.";
     readonly summaryRouteOn: "Built-in web tools: routed here";
     readonly summaryRouteOff: "Built-in web tools: not routed";
     readonly summaryJudge: "Scoring model";
@@ -673,7 +687,7 @@ export declare const en: {
     readonly sourceMetaNoUrl: "no address set";
     readonly sourceDialogTitle: "{name}";
     readonly sourceResetAll: "Restore this source's defaults";
-    readonly sourceNoteDeepseek: "DeepSeek Search / Fetch, the common source: with a key it leads in Chinese and English. Billed per request: $0.75 per 1,000 successful requests; empty results and failures are free; direct plugin calls are treated as billed. Same DEEPSEEK_API_KEY as the DeepSeek models. The page-reading switch is in the Common group.";
+    readonly sourceNoteDeepseek: "DeepSeek Search / Fetch, the common source: with a key it leads in Chinese and English. Billed per request: $0.75 per 1,000 successful requests; empty results and failures are free; direct plugin calls are treated as billed. Credential order: from DSH 0.3.0 the host's own DeepSeek authorization comes first (the API key or a DeepSeek account sign-in, either works), then the key here or DEEPSEEK_API_KEY. The page-reading switch is in the Common group.";
     readonly sourceNoteBocha: "Bocha: Chinese search, paid. An account without search balance gets HTTP 403.";
     readonly sourceNoteExa: "Exa: with a key it uses the native API; without one it can fall back to the MCP route through mcporter.";
     readonly sourceNoteJina: "Jina: search and page reading; every new key comes with a one-time free allowance.";

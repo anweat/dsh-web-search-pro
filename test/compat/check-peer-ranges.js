@@ -345,6 +345,34 @@ if (cordisRange !== undefined && versions.length === 0) {
   if (!json) console.log(`  cordis peer "${cordisRange}"：4.0.4 / 4.0.5 / 4.1.x / 4.2.x 放行，4.3.0 起拒绝`)
 }
 
+// engines.dsh（DSH 0.2.1-rc.2 起的宿主只看它，忽略 dsh peer；0.2.0-rc.2 宿主仍看 peer；插件市场索引也读它）：
+// 必须存在，必须与每个受管 peer 逐字相同（一处改动两处同步），并在 runtime 模式下放行全部基线、拒绝全部拒绝列表。
+// npm / pnpm 不读 engines.dsh，所以这里只查 runtime 模式。
+const enginesDsh = manifest.engines?.dsh
+if (typeof enginesDsh !== 'string' || enginesDsh.trim() === '') {
+  console.error('  FAIL(engines.dsh) package.json 缺少 engines.dsh')
+  bad += 1
+} else {
+  const drift = gated.filter(([, range]) => range !== enginesDsh).map(([name]) => name)
+  if (drift.length > 0) {
+    console.error(`  FAIL(engines.dsh) "${enginesDsh}" 与这些 peer 不同：${drift.join(', ')}`)
+    bad += 1
+  }
+  for (const version of targets) {
+    if (!satisfies(version, enginesDsh, { includePrerelease: true })) {
+      console.error(`  FAIL(engines.dsh) ${version} 应当放行："${enginesDsh}"`)
+      bad += 1
+    }
+  }
+  for (const version of rejected) {
+    if (satisfies(version, enginesDsh, { includePrerelease: true })) {
+      console.error(`  FAIL(engines.dsh) ${version} 不应放行："${enginesDsh}"`)
+      bad += 1
+    }
+  }
+  if (!json) console.log(`  engines.dsh "${enginesDsh}"：与 dsh peer 一致，基线放行、拒绝列表拒绝`)
+}
+
 if (json) console.log(JSON.stringify(report, null, 2))
 if (bad > 0) {
   console.error(`\n  ${bad} 处 peer 与支持声明不符（受支持版本不可用，或不受支持的版本被放行）。预发布宿主必须用“显式点出该线”的范围，`)
