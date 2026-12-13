@@ -62,7 +62,7 @@ Name sources only when you have a reason:
 ```
 
 - `engines` takes ids from `search.recommend` / `sources.status` (aliases like `ddg` work; an unknown id lists the valid ones). Explicit engines are tried in order.
-- `platform` searches one site (`github`, `v2ex`, `bilibili`, `rss` with `url`, `zhihu`, `xiaohongshu`, `twitter`, ...). With `task`/`profile` it is the evidence source (gate, page reads and scoring as usual). If it is unavailable the call fails with what is missing: tell the user, or pass `allowFallback:true` to search the web engines instead. Platforms run a backend chain; logins are the user's job (`references/sources.md`).
+- `platform` searches one site (`github`, `v2ex`, `bilibili`, `rss` with `url`, `zhihu`, `xiaohongshu`, `twitter`, ...). With `task`/`profile` it is the evidence source (gate, page reads and scoring as usual). If it is unavailable or fails, the call errors with the reason: tell the user (no repeat this turn), or pass `allowFallback:true` for web engines. Platforms run a backend chain; logins are the user's job (`references/sources.md`).
 - **来源策略**: nothing configured = anonymous / free sources (English: Exa's keyless route, then ddg / bing; Chinese: ddg / bing). Sources the user configured a key for are promoted for their language, `deepseek` (常用, billed) first; settings `sources: {priority, disabled, budget}` rank and cap them (a used-up source is skipped, never an error). `engines` always wins. Tiers: `references/sources.md`.
 
 ## 4. Constraints
@@ -77,13 +77,13 @@ Name sources only when you have a reason:
 
 - `budget` (evidence mode): excerpt characters, default 6000, max 30000. Gaps caused by budget say so: raise it or expand.
 - `count`: max results (1-20). A page read is capped at 20000 characters; `maxChars` raises it.
-- Model scoring (when enabled) has token caps; `sources.status` shows usage (`references/judges.md`).
-- `cache.clear`, `history.delete`, `rules.upsert|remove|import`, `sources.install` and `config.*` change local state or the machine: run them only when the user asks.
-- The user asks you to reorder sources, switch one off or add a CLI as a source: `config.inspect` first, then `config.set_order` / `set_confidence` / `upsert_cli` (asks the user) with a real `reason`: `references/config.md`.
+- Model scoring has token caps: `references/judges.md`.
+- `cache.clear`, `history.delete`, `rules.upsert|remove|import`, `sources.install` and `config.*` change local state or the machine: run them only when the user asks. `platforms.*` writes follow the onboarding flow in `references/platforms.md`.
+- Reorder sources, switch one off or add a CLI source only when the user asks: `references/config.md`.
 
 ## 6. Browser hand-off
 
-Pages that need interaction, login or a rendered DOM: the dsh-browser plugin (its skill `dsh-browser`, or `browser_index`). `read.snapshot` and browser platforms work only when it is installed and ready (`sources.status` shows `browser`).
+Pages that need interaction, login or a rendered DOM: the dsh-browser plugin (its skill `dsh-browser`, or `browser_index`). `read.snapshot` and browser platforms work only when it is installed and ready (`sources.status`).
 
 ## 7. When something fails
 
@@ -96,4 +96,4 @@ Pages that need interaction, login or a rendered DOM: the dsh-browser plugin (it
 | `DEADLINE` | retry narrower, fewer engines |
 | `ACTION_FAILED` | read the message; empty or failed engines are listed in the result (`enginesTried`, `fallbackNote`) |
 
-Quota, fake-IP, cooldowns: `references/troubleshooting.md`. Judge providers, rubrics (settings): `references/judges.md`. Keyed sources, catalog: `references/sources.md`. Bad extraction: `rules.upsert`, then `read.fetch` `fresh:true`.
+Quota, fake-IP, cooldowns: `references/troubleshooting.md`. Judge providers, rubrics: `references/judges.md`. Keyed sources, catalog: `references/sources.md`. Bad extraction: `rules.upsert`, then `read.fetch` `fresh:true`. A site the user logs in to (company system, self-hosted service; `platforms.list`): `references/platforms.md`.

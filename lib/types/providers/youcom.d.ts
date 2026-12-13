@@ -20,7 +20,7 @@ export declare const YOU_KEYED_URL = "https://ydc-index.io/v1/search";
 export declare const YOU_KEYLESS_MAX_COUNT = 50;
 /** The keyed Search API accepts 1 to 100. */
 export declare const YOU_KEYED_MAX_COUNT = 100;
-export declare const YOU_USER_AGENT = "dsh-web-search-pro/0.2.4 youdotcom-integration/anweat-dsh-web-search-pro (+https://github.com/anweat/dsh-web-search-pro)";
+export declare const YOU_USER_AGENT = "dsh-web-search-pro/0.3.1 youdotcom-integration/anweat-dsh-web-search-pro (+https://github.com/anweat/dsh-web-search-pro)";
 export interface YouComHit {
     url?: string | null;
     title?: string | null;

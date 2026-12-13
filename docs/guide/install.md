@@ -1,16 +1,16 @@
 # 安装与首次使用
 
-> 适用版本：dsh-web-search-pro 0.2.4 · [返回 README](../../README.md) · [文档索引](../README.md)
+> 适用版本：dsh-web-search-pro 0.3.1 · [返回 README](../../README.md) · [文档索引](../README.md)
 
 本插件是 DSH 的 bundle 插件。兼容的宿主与 Browser 版本见 [兼容范围](./compatibility.md)，从旧版本升级见 [CHANGELOG](../../CHANGELOG.md#从旧版本升级)。
 
 ## 用 DSH CLI 安装
 
 ```bash
-# 默认安装（面向 dsh-v0.2.0-rc.2、dsh-v0.2.1-rc.2 ~ rc.5 与 dsh-v0.2.2-rc.1 起宿主；浏览器插件可选，需要读取渲染页 / 浏览器平台时一起装）：
-dsh plugin --profile web add @anweat/dsh-browser@0.2.3 dsh-web-search-pro@0.2.4
+# 默认安装（面向 dsh-v0.2.0-rc.2、dsh-v0.2.1-rc.2 ~ rc.5、dsh-v0.2.2-rc.1 起与 dsh-v0.3.0-rc.1 起宿主；浏览器插件可选，需要读取渲染页 / 浏览器平台时一起装，版本要与宿主线匹配，见“兼容范围”）：
+dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
 # 不需要浏览器能力时，只装本插件即可：
-dsh plugin --profile web add dsh-web-search-pro@0.2.4
+dsh plugin --profile web add dsh-web-search-pro@0.3.1
 # 重启（web profile 关闭了 HMR）：
 dsh --profile web
 ```
@@ -22,7 +22,7 @@ dsh --profile web
 DSH Desktop 的 profile 由应用自己管理，CLI 不能操作 `desktop` profile（`dsh plugin --profile desktop …` 会报 `profile "desktop" is managed exclusively by the Electron application`）。请在应用里装：
 
 1. 打开**插件**页，点 **Add plugin**。
-2. 填包名，可以带版本，写法同 CLI 里 `dsh plugin add` 后面那段，例如 `dsh-web-search-pro@0.2.4`；要浏览器能力就再装一次 `@anweat/dsh-browser@0.2.3`（以 Desktop 0.2.1-rc.3 的界面为准）。
+2. 填包名，可以带版本，写法同 CLI 里 `dsh plugin add` 后面那段，例如 `dsh-web-search-pro@0.3.1`；要浏览器能力就再装一次 `@anweat/dsh-browser`（版本与宿主线匹配）（以 Desktop 0.2.1-rc.3 的界面为准）。
 3. 对话框里可以选 **Registry**，然后点 Install。
 4. 装完如果插件没有出现或设置卡片没有加载，重新启动应用。
 
@@ -49,10 +49,10 @@ dsh --profile web
 ## 第一次使用
 
 1. **网页搜索、证据管线、CLI 平台不需要浏览器**，装完即用。先让模型调一次 `web_call` 的 `sources.status`，看各后端是否 ready。
-2. **设置卡片**：打开 `设置 → 插件 → 插件配置 → Web Search Pro`。顶部是状态摘要（实际尝试顺序的默认引擎链、已配置 Key 的来源数、DeepSeek 是否就绪、评分模型、待重启项等），详见 [设置面板](./settings-panel.md)。
+2. **设置卡片**：打开设置卡片（DSH 0.3.0 起在 `插件 → 已安装插件 → Web Search Pro 增强搜索` 的详情页里，README 下面；DSH 0.2.x 在 `设置 → 插件 → 插件配置 → Web Search Pro`）。顶部是状态摘要（实际尝试顺序的默认引擎链、已配置 Key 的来源数、DeepSeek 是否就绪、评分模型、待重启项等），详见 [设置面板](./settings-panel.md)。
 3. **`read.snapshot`、`read.fetch mode=playwright`、搜索页类平台需要浏览器插件**，且**有 Google Chrome / Microsoft Edge 就直接用**（不用下载 Playwright 的 Chromium）。都没有时 `sources.status` 的 `browser:dsh-browser` 一行会写 `loaded, no browser to launch` 和 dsh-browser 给的可照做的步骤（装 Chrome / Edge，或 `runtime.install`，或终端命令）。
-4. **小红书 / 知乎 / Reddit / X** 要用你日常 Chrome 的登录态：`npm i -g @jackwener/opencli` 并装它的 Browser Bridge 扩展（`opencli doctor` 全 OK），本插件优先用 PATH 上的独立 `opencli`；没有它这几个平台会往后落到独立 CLI 或 dsh-browser 的后端，`sources.status` 写明原因。登录由你自己完成，见 [平台登录态](./platform-login.md)。OpenCLI 与浏览器的装法细节见 [dsh-browser 的 README](https://github.com/anweat/dsh-browser#readme)。
-5. 有 `DEEPSEEK_API_KEY`（环境变量、DSH 凭据或设置里的密钥字段）时，默认搜索会先用**按请求计费**的 DeepSeek 搜索，见 [来源与引擎](./sources.md#deepseek-搜索--抓取常用)。不想用就在 `sources.disabled` 里写 `deepseek`。
+4. **小红书 / 知乎 / Reddit / X** 要用你日常 Chrome 的登录态：`npm i -g @jackwener/opencli@2`（1.8 与 2.x 都支持；机器上只装一份）并装它的 Browser Bridge 扩展（`opencli doctor` 全 OK；扩展 1.0.27 在 1.8 和 2.x 上都能用），本插件优先用 PATH 上的独立 `opencli`；没有它这几个平台会往后落到独立 CLI 或 dsh-browser 的后端，`sources.status` 写明原因。登录由你自己完成，见 [平台登录态](./platform-login.md)。OpenCLI 与浏览器的装法细节见 [dsh-browser 的 README](https://github.com/anweat/dsh-browser#readme)。
+5. DeepSeek 凭据就绪时（DSH 0.3.0 起先用 DSH 自己的 DeepSeek 授权：DSH 里的 API Key 或 DeepSeek 账号登录；然后才是环境变量、DSH 凭据或设置里的密钥字段），默认搜索会先用**按请求计费**的 DeepSeek 搜索，见 [来源与引擎](./sources.md#deepseek-搜索--抓取常用)。不想用就在 `sources.disabled` 里写 `deepseek`。
 
 ## 排障
 

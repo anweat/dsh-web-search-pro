@@ -121,6 +121,8 @@ export interface Readiness {
   available: boolean
   installation?: InstallationState
   credential?: CredentialState
+  /** Where the credential comes from, for display (DeepSeek: the DSH host's ctx.deepseekAuth or the plugin key). Never a secret. */
+  credentialSource?: string
   health?: Health
   reason?: string
   diagnosticCode?: string

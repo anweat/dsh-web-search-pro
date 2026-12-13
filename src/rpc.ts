@@ -14,24 +14,33 @@ import type { PendingRestart } from './restart.ts'
 import { trialCli } from './cli/trial.ts'
 import { RPC_CHANNEL, type RevokeRequest, type StatusView, type TrialRequest } from './rpc-types.ts'
 import { overlayKeys } from './overlay-types.ts'
+import { PLATFORM_ENDPOINTS, platformsEndpoint } from './rpc-platforms.ts'
+import type { Store } from './store.ts'
+import type { LongOps } from './long-ops.ts'
 
 type Handler = (endpoint: string, payload: unknown, context?: { signal?: AbortSignal }) => Promise<{ ok: true; value: unknown } | { ok: false; error: { code: 'bad-request' | 'not-found'; message: string; details: Record<string, unknown> } }>
 
 export interface RpcServices {
-  router: Pick<SearchRouter, 'providerReport'>
+  router: Pick<SearchRouter, 'providerReport'> & Partial<Pick<SearchRouter, 'syncPlatforms'>>
+  /** The plugin's store (the own platforms live in it); absent in tests of the older endpoints. */
+  store?: Store
   dynamic: () => ResolvedConfig
   /** The agent overlay (read and revoke endpoints); absent in tests of the older endpoints. */
   overlay?: OverlayStore
   /** Settings changed in the configuration that only take effect at the next start. */
   pendingRestart?: () => PendingRestart[]
+  /** Long operations the user may be waiting on (installs): the card shows a progress bar. */
+  longOps?: Pick<LongOps, 'view'>
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** Readiness for the card, from the report `sources.status` is made of (local probes; never a search). */
-export async function statusView(router: Pick<SearchRouter, 'providerReport'>, extras: Pick<RpcServices, 'overlay' | 'pendingRestart'> = {}): Promise<StatusView> {
+export async function statusView(router: Pick<SearchRouter, 'providerReport'>, extras: Pick<RpcServices, 'overlay' | 'pendingRestart' | 'longOps'> = {}): Promise<StatusView> {
   const report = await router.providerReport()
   const view: StatusView = { sources: {}, legs: {} }
+  const operations = extras.longOps?.view() ?? []
+  if (operations.length) view.operations = operations
   const restart = extras.pendingRestart?.() ?? []
   if (restart.length) view.pendingRestart = restart
   if (extras.overlay) {
@@ -40,13 +49,13 @@ export async function statusView(router: Pick<SearchRouter, 'providerReport'>, e
     view.overlay = { revision: current.revision, count: overlayKeys(current.values).length, valid: problem === undefined, ...problem ? { problem } : {} }
   }
   for (const provider of report) {
-    view.sources[provider.route] = { available: provider.readiness.available, ...provider.readiness.reason ? { reason: provider.readiness.reason } : {}, confidence: provider.confidence }
+    view.sources[provider.route] = { available: provider.readiness.available, ...provider.readiness.reason ? { reason: provider.readiness.reason } : {}, confidence: provider.confidence, ...provider.readiness.credentialSource ? { credentialSource: provider.readiness.credentialSource } : {} }
     for (const leg of provider.chain ?? []) view.legs[provider.route + '/' + leg.id] = { ready: leg.state === 'ready', ...leg.reason ? { reason: leg.reason } : {}, confidence: leg.confidence }
   }
   return view
 }
 
-/** The handler of the channel: `status` and `trial`. A failure is a value (`ok: false`), never a throw into the transport. */
+/** The handler of the channel: `status`, `trial`, `overlay`, `overlay.revoke` and the `platforms.*` endpoints. A failure is a value (`ok: false`), never a throw into the transport. */
 export function createHandler(services: RpcServices): Handler {
   return async (endpoint, rawPayload, context) => {
     try {
@@ -75,6 +84,7 @@ export function createHandler(services: RpcServices): Handler {
         }
         return { ok: true, value: services.overlay.view(20) }
       }
+      if ((PLATFORM_ENDPOINTS as readonly string[]).includes(endpoint)) return platformsEndpoint(endpoint, payload, { ...services.store ? { store: services.store } : {}, syncPlatforms: () => services.router.syncPlatforms?.() })
       if (endpoint === 'trial') {
         const request = payload as unknown as Partial<TrialRequest>
         if (typeof request.id !== 'string' || !request.id) return { ok: false, error: { code: 'bad-request', message: 'trial needs the id of the entry', details: {} } }

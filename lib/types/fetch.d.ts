@@ -79,15 +79,18 @@ export declare function classifyPage(text: string, meta?: {
     statusCode?: number;
     jsHint?: boolean;
 }): PageClass;
-/** Validate and normalize a URL for fetching. */
-export declare function normalizeUrl(raw: string): string;
+/**
+ * Validate and normalize a URL for fetching. `allowPrivate` skips only the private-target check: it is for a page of an own platform with a
+ * login file (platforms.*), which the browser reads with that login and this process never requests itself.
+ */
+export declare function normalizeUrl(raw: string, allowPrivate?: boolean): string;
 /** All rules: user (DB) first, then built-ins; user rules win on ties. */
 export declare function mergedRules(store: Store): ExtractRule[];
 /**
  * The DeepSeek Fetch API access for a call: key, endpoint, ledger. Resolved per call by the router (settings literal -> DSH credentials ->
  * process environment); undefined = no key. Test seams (`fetchImpl`, `lookup`, `sleep`) ride along on the returned object.
  */
-export type DeepSeekFetchAccessProvider = () => Promise<Pick<DeepSeekFetchAccess, 'apiKey' | 'baseUrl' | 'usage' | 'fetchImpl' | 'lookup' | 'sleep' | 'allowProxyFakeIp'> | undefined>;
+export type DeepSeekFetchAccessProvider = (signal?: AbortSignal) => Promise<Pick<DeepSeekFetchAccess, 'credential' | 'apiKey' | 'baseUrl' | 'usage' | 'fetchImpl' | 'lookup' | 'sleep' | 'allowProxyFakeIp'> | undefined>;
 export declare class FetchService {
     private readonly store;
     private readonly config;
@@ -103,6 +106,8 @@ export declare class FetchService {
     fetchPage(url: string, opts: FetchOptions): Promise<FetchResult>;
     /** Fetch (or serve from cache) the WHOLE page text up to `readCap`; callers slice their window out of it. */
     private runFetch;
+    /** The backends of one fetch (the part of {@link runFetch} that talks to the page's site), for `own` the browser with its login file only. */
+    private fetchBackends;
     private fetchJina;
     private fetchHttp;
     /** One page through the DeepSeek Fetch API. 403 / 404 are DeepSeek's own verdicts (see `DeepSeekFetchError`), never the target page's status. */

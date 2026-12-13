@@ -1,6 +1,6 @@
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
 import type { Context } from './context-types.ts';
-import { type CredentialId, type RubricTextKey, type SettingField, type WebSearchCardState } from './form.ts';
+import { type CredentialId, type RubricTextKey, type SettingField, type PlatformEndpoint, type PlatformWrite, type WebSearchCardState } from './form.ts';
 import type { TrialRequest } from '../rpc-types.ts';
 export declare const name = "web-search-pro-client";
 export declare const inject: string[];
@@ -22,7 +22,16 @@ export type SettingsCardProps = PropsLocale<typeof NS> & {
     refreshOverlay: () => void;
     revokeOverlay: (keys: readonly string[] | 'all') => void;
     adoptOverlay: (key: string) => void;
+    /** The own platforms: read the list again, read one in full, and edit one as the user (see rpc-types.ts `platforms.*`). */
+    refreshPlatforms: () => void;
+    loadPlatform: (id: string) => void;
+    writePlatform: (endpoint: PlatformEndpoint, payload: Record<string, unknown>) => Promise<PlatformWrite>;
     runTrial: (request: TrialRequest) => void;
     clearTrial: () => void;
 };
-export declare function apply(ctx: Context): void;
+/**
+ * `config`: on DSH 0.3.0+ the running plugin's volatile settings, one live reference per field (synced plugin configuration); on
+ * 0.2.x nothing useful. The card works either way: configuration is always read and written through `configForms`, the synced
+ * values only tell the card when the running plugin's settings changed so its live readiness is read again.
+ */
+export declare function apply(ctx: Context, config?: unknown): void;

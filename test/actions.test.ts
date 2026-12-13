@@ -7,12 +7,16 @@ import { LEGACY_TOOLS, LEGACY_TOOL_NAMES, legacyLine, mapLegacyCall } from '../s
 import { mapError } from '../src/actions/errors.ts'
 import { ActionArgError, ActionNotFoundError } from '../src/actions/types.ts'
 
+/** The own-platform actions that change stored data: asked like `rules.upsert`. */
+const PLATFORM_WRITES = ['platforms.create', 'platforms.update', 'platforms.direction', 'platforms.note', 'platforms.entry', 'platforms.rate', 'platforms.login', 'platforms.revert', 'platforms.remove']
+
 const EXPECTED_ACTIONS = [
   'search.run', 'search.recommend',
   'read.fetch', 'read.contents', 'read.snapshot',
   'history.list', 'history.replay', 'history.expand', 'history.export', 'history.delete',
   'sources.status', 'sources.deps', 'sources.install',
   'rules.list', 'rules.upsert', 'rules.remove', 'rules.import', 'rules.export',
+  'platforms.list', 'platforms.guide', 'platforms.try', 'platforms.create', 'platforms.update', 'platforms.note', 'platforms.direction', 'platforms.entry', 'platforms.rate', 'platforms.login', 'platforms.revert', 'platforms.remove',
   'cache.clear', 'cache.stats',
   'config.inspect', 'config.set_order', 'config.set_confidence', 'config.upsert_cli', 'config.remove_cli', 'config.reset', 'config.export',
 ]
@@ -97,11 +101,11 @@ test('validateArgs: required, unknown, wrong type, enum, null as absent', () => 
 test('approval classes and concurrency map the old tools\' flags per action', () => {
   const approval = Object.fromEntries(ACTIONS.map(action => [action.name, action.approval]))
   for (const name of ['sources.install']) assert.equal(approval[name], 'install')
-  for (const name of ['cache.clear', 'history.delete', 'rules.upsert', 'rules.remove', 'rules.import']) assert.equal(approval[name], 'local-write', name)
+  for (const name of ['cache.clear', 'history.delete', 'rules.upsert', 'rules.remove', 'rules.import', ...PLATFORM_WRITES]) assert.equal(approval[name], 'local-write', name)
   // The agent overlay: changes run unasked (denied in read-only mode), a new custom CLI always asks.
   for (const name of ['config.set_order', 'config.set_confidence', 'config.remove_cli', 'config.reset']) assert.equal(approval[name], 'config', name)
   assert.equal(approval['config.upsert_cli'], 'run-program')
-  for (const action of ACTIONS) if (!['sources.install', 'cache.clear', 'history.delete', 'rules.upsert', 'rules.remove', 'rules.import', 'config.set_order', 'config.set_confidence', 'config.remove_cli', 'config.reset', 'config.upsert_cli'].includes(action.name)) assert.equal(action.approval, 'none', action.name)
+  for (const action of ACTIONS) if (!['sources.install', 'cache.clear', 'history.delete', 'rules.upsert', 'rules.remove', 'rules.import', ...PLATFORM_WRITES, 'config.set_order', 'config.set_confidence', 'config.remove_cli', 'config.reset', 'config.upsert_cli'].includes(action.name)) assert.equal(action.approval, 'none', action.name)
   // Whatever changes state is approval-gated and never runs beside another call; the rest may overlap (web_rule list/export, every read-only tool were concurrency-safe).
   for (const action of ACTIONS) {
     assert.equal(action.mutating, action.approval !== 'none', action.name)

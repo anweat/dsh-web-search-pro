@@ -192,6 +192,8 @@ export interface Config {
     enableCliBackends: boolean;
     /** Allow opencli browser-session backends. */
     opencliEnabled: boolean;
+    /** Chrome profile OpenCLI drives: its alias or context id (`opencli profile list`), passed as `--profile`. Empty = OpenCLI's own default. */
+    opencliProfile?: string;
     /** Allow agent-reach backends. */
     agentReachEnabled: boolean;
     /** twitter-cli `auth_token` cookie (falls back to the credentials ref / $TWITTER_AUTH_TOKEN). Handed to the twitter command only through its environment. */
@@ -656,6 +658,7 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     exaContentsTotalChars: z<number, number, "volatile-defined">;
     enableCliBackends: z<boolean, boolean, "volatile-defined">;
     opencliEnabled: z<boolean, boolean, "volatile-defined">;
+    opencliProfile: z<string, string, "volatile">;
     agentReachEnabled: z<boolean, boolean, "volatile-defined">;
     twitterAuthToken: z<string, string, "volatile">;
     twitterAuthTokenEnv: z<string, string, "volatile-defined">;
@@ -1123,6 +1126,7 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     exaContentsTotalChars: z<number, number, "volatile-defined">;
     enableCliBackends: z<boolean, boolean, "volatile-defined">;
     opencliEnabled: z<boolean, boolean, "volatile-defined">;
+    opencliProfile: z<string, string, "volatile">;
     agentReachEnabled: z<boolean, boolean, "volatile-defined">;
     twitterAuthToken: z<string, string, "volatile">;
     twitterAuthTokenEnv: z<string, string, "volatile-defined">;

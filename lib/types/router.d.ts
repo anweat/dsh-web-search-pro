@@ -7,9 +7,11 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { WebSearchRequest, WebSearchResult } from '@deepseek-ai/dsh-web';
 import type { Store } from './store.ts';
 import type { ResolvedConfig } from './config.ts';
+import type { LoginSuggestion } from './engine-error.ts';
 import { type EngineSearchOptions, type UsageRecorder } from './engines.ts';
 import type { ChainEntryReport, ChainReport } from './cli/chain.ts';
 import { type CostTier, type ProviderDescriptor, type Readiness, type ProviderRegistry } from './providers/index.ts';
+import { type DeepSeekCredential, type DeepSeekCredentialState } from './deepseek-auth.ts';
 import { type RequestBudgetState } from './pipeline/ledger.ts';
 import { LruCache } from './memory-cache.ts';
 import type { BrowserService } from './browser-service.ts';
@@ -38,6 +40,8 @@ export interface RouterSearchOptions {
      * `multi` and `exa` are ignored; `query` may be empty for a feed. `authProfile` / `rulePack` fall back to `browserBindings`.
      */
     platform?: PlatformRequest;
+    /** Browser login profiles (ids) the platform searches of this call may use; the browser's own scope is the default. */
+    loginScope?: string[];
 }
 export interface PlatformRequest {
     /** Platform id (route id, alias or full provider id, or a `customPlatforms` key). */
@@ -69,6 +73,8 @@ export interface RouterSearchResult {
     fallbackNote?: string;
     /** Platform search: the backend of its chain that answered (`bili`, `browser-opencli`). */
     backend?: string;
+    /** Login problems met on the platforms of this search (never cached): the caller shows them before the results. */
+    loginSuggestions?: LoginSuggestion[];
 }
 /** One provider as `sources.status` reports it: the registry descriptor plus local readiness by dimension. */
 export interface ProviderReport {
@@ -135,6 +141,9 @@ export declare class SearchRouter {
     /** User-defined CLI adapters (settings `cliAdapters`) this router registered as `custom-cli:<id>` platforms, with the diagnostics of the entries it ignored. */
     private readonly customCli;
     private cliAdapterDiagnostics;
+    /** Own platforms (platforms.*) this router registered: id -> what the registration shows (name, domains) + unregister. */
+    private readonly own;
+    private readonly ownRuntime;
     /** Confidence of each registered custom CLI by route id (its spec's, default 0.5), rebuilt with the registrations. */
     private customConfidence;
     /** Latest local probe per route id (read by providerStatuses for the credential dimension). */
@@ -150,10 +159,17 @@ export declare class SearchRouter {
      * with a provider already registered is not registered (a user platform never replaces a built-in source); see {@link customPlatformProblems}.
      */
     private syncCustomPlatforms;
+    /**
+     * The same for own platforms (platforms.*), read from the store: a new platform registers, an edit of its name or domains re-registers it,
+     * a removed one unregisters. An id that a built-in source or a `customPlatforms` key already owns is not registered (and is reported).
+     */
+    private syncOwnPlatforms;
     /** The same for `cliAdapters`: valid specs become `custom-cli:<id>` platforms; an invalid entry is ignored and reported. */
     private syncCustomCliAdapters;
     /** Configuration problems of the CLI adapter layer for `sources.status`: ignored `cliAdapters` entries and `platformBackends` that name nothing usable. */
     cliAdapterProblems(): string[];
+    /** Brings the registered platforms up to date with the settings and the store (actions that just wrote a platform call it before they resolve its id). */
+    syncPlatforms(): void;
     /** Custom platforms the registry could not take (key clash, bad key), for `sources.status`. */
     customPlatformProblems(): string[];
     /** Unregister what this router put into the registry (plugin unload). */
@@ -177,15 +193,23 @@ export declare class SearchRouter {
     /** Route ids of the common ("常用") sources that are ready to run now (key resolved), best `priority` first. */
     private commonReady;
     /**
-     * Key and endpoint of the DeepSeek Fetch API for the fetch pipeline, or undefined when no key resolves (settings literal ->
-     * DSH credentials ref -> process environment, the same order as the search side). Resolved per call; the key is never cached.
+     * The credential of one DeepSeek Fetch request for the fetch pipeline, or undefined when none resolves: the host's
+     * `ctx.deepseekAuth` first (API key or account sign-in), then the plugin's own key (settings literal -> DSH credentials ref ->
+     * process environment, the same order as the search side). Resolved per call; nothing is cached.
      */
-    deepseekAccess(): Promise<{
-        apiKey: string;
-        baseUrl?: string;
+    deepseekAccess(signal?: AbortSignal): Promise<{
+        credential: DeepSeekCredential;
         allowProxyFakeIp: boolean;
         usage: UsageRecorder;
     } | undefined>;
+    /** What DeepSeek Search / Fetch would authenticate with now (for status and readiness); nothing is released. */
+    deepseekCredentialState(): Promise<DeepSeekCredentialState>;
+    /**
+     * DeepSeek credentials: the host's `ctx.deepseekAuth` when the host has it (DSH 0.3.0; absent on 0.2.x), then the plugin's own
+     * key. The host never sees the plugin key and the plugin key never replaces a host credential that exists.
+     */
+    private deepseekAuthority;
+    private deepseekDeps;
     /** Alias / full id -> route id; ids the registry does not know are kept as written (the backend then reports them unknown). */
     private canonicalIds;
     backendDiagnostics(cliAvailability?: ReadonlyMap<string, boolean>): Promise<BackendDiagnostic[]>;
@@ -213,6 +237,12 @@ export declare class SearchRouter {
     cliEnv(): Promise<Record<string, string>>;
     /** Sync twin of {@link cliEnv} for `available()` checks: settings literal and process environment only. */
     private cliEnvSync;
+    /**
+     * Sync secret lookup for the `available()` checks: process environment, then a credentials service that can answer
+     * synchronously (`peekSync`, offered by the MCP server's read-only view of the dsh store; dsh's own credentials
+     * service has none, so inside dsh this is the environment only, as before).
+     */
+    private envSync;
     /** Resolve a key through credentials first, then process env. */
     private resolveKey;
     private deps;

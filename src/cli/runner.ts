@@ -10,8 +10,9 @@ import os from 'node:os'
 import path from 'node:path'
 import type { WebSearchSource } from '@deepseek-ai/dsh-web'
 import { capText, htmlDecode, jsYaml, runCli, stripTags, type CliResult } from '../util.ts'
-import { EngineError } from '../engine-error.ts'
+import { EngineError, type LoginOutcomeTag } from '../engine-error.ts'
 import { normalizeTimeText } from './time-text.ts'
+import { withPathPrefix } from './opencli-locate.ts'
 import {
   searchSpecFor, WHOLE_OUTPUT_DEFAULT_CHARS, WHOLE_OUTPUT_SCHEME, type CliAdapterSpec, type CliErrorCode, type CliErrorCodesSpec, type CliOutputSpec, type CliSearchSpec, type FieldSource, type JoinPart, type TemplateSource,
 } from './spec.ts'
@@ -234,16 +235,32 @@ export function parseCliItems(spec: Pick<CliAdapterSpec, 'bins'>, output: CliOut
     }
   }
   const items = output.itemsPath !== undefined ? getPath(parsed, output.itemsPath) : firstArray(parsed)
+  // The success envelope of OpenCLI 2.x with nothing in it (`{ ok: true, data: null }`) is an empty answer, not a broken payload.
+  if (items === undefined && isObject(parsed) && parsed.ok === true && parsed.data === null) return []
   if (!Array.isArray(items)) throw new CliAdapterError(label + ' output has no result list' + (output.itemsPath ? ' at ' + output.itemsPath : ''), 'CLI_CONTRACT_MISMATCH', 'the installed ' + label + ' does not match this adapter: check `sources.deps`')
   return items
 }
 
 const BLOCKED_TEXT = 'the site returned a web page instead of data, or blocked the request (站点返回了网页而不是数据，可能是风控、IP 被拦或需要登录)'
+const RISK_HINT = 'do not retry at once: wait a while, or search again from another network exit; logging in again does not help. The next backend of the chain (platformBackends) may still answer'
 const BLOCKED_HINT = 'open the site in your own Chrome and check that it loads and you are logged in, without a verification page; a proxied or shared IP address is often blocked: try another network exit or retry later, or use the next backend of the chain (platformBackends)'
 
+/** Marks the login outcome an error stands for (read by `login-profile.ts`); the error itself is unchanged. */
+function tagged<T extends EngineError>(error: T, outcome: LoginOutcomeTag | undefined): T {
+  if (outcome) error.loginOutcome = outcome
+  return error
+}
+
 /** The failure for a web page or a block where data was expected: said as such, with what the user can check. */
-function blockedPageError(label: string, detail: string): CliAdapterError {
-  return new CliAdapterError(label + ': ' + BLOCKED_TEXT + '; ' + detail, 'CLI_FAILED', BLOCKED_HINT, true)
+function blockedPageError(label: string, detail: string, outcome: LoginOutcomeTag = 'blocked'): CliAdapterError {
+  return tagged(new CliAdapterError(label + ': ' + BLOCKED_TEXT + '; ' + detail, 'CLI_FAILED', BLOCKED_HINT, true), outcome)
+}
+
+/** Whether stdout is a failure envelope (`{ "ok": false, "error": {...} }`), whatever the exit code says. */
+export function failureEnvelope(stdout: string): boolean {
+  const text = stdout.trim()
+  if (!text.startsWith('{') || !text.includes('"ok"')) return false
+  try { const value: unknown = JSON.parse(text); return isObject(value) && value.ok === false && isObject(value.error) } catch { return false }
 }
 
 /** The failure payload (`ok: false`, `error: { code, message }`) a tool prints on stderr or stdout: JSON, or a YAML document after any notices. */
@@ -258,11 +275,14 @@ export function parseFailurePayload(text: string): unknown {
   try { const parsed: unknown = jsYaml.load(block); return isObject(parsed) ? parsed : undefined } catch { return undefined }
 }
 
+/** Caller-side refinement of an `unavailable` failure by the tool's message: the text and hint to report instead of the generic ones. */
+export type RefineUnavailable = (message: string | undefined) => { message: string; hint: string; loginOutcome?: LoginOutcomeTag } | undefined
+
 /**
  * A failed command run (non-zero exit) as the structured error its own code and message call for, or undefined when the
  * spec lists no codes or the output carries nothing readable (the generic handling then applies).
  */
-export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pick<CliResult, 'code' | 'stdout' | 'stderr'>, spec: Pick<CliAdapterSpec, 'bins' | 'login' | 'env'>, redact: (text: string) => string = text => text): CliAdapterError | EngineError | undefined {
+export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pick<CliResult, 'code' | 'stdout' | 'stderr'>, spec: Pick<CliAdapterSpec, 'bins' | 'login' | 'env'>, redact: (text: string) => string = text => text, refineUnavailable?: RefineUnavailable): CliAdapterError | EngineError | undefined {
   if (!codes) return undefined
   const label = labelOf(spec)
   const payload = parseFailurePayload(result.stderr) ?? parseFailurePayload(result.stdout)
@@ -272,12 +292,23 @@ export function mapToolFailure(codes: CliErrorCodesSpec | undefined, result: Pic
   const has = (list: readonly string[] | undefined): boolean => code !== undefined && !!list?.includes(code)
   const notLoggedIn = (): CliAdapterError => new CliAdapterError(label + ' is not logged in' + (shown ? ': ' + shown : ''), 'CLI_NOT_LOGGED_IN', loginHint(spec))
   if (has(codes.notLoggedIn)) return notLoggedIn()
+  // The tool answered with nothing and cannot say why (its own hint is often "or you may need to log in"): never reported as a plain "no results".
+  if (has(codes.emptyUnconfirmed)) return new EngineError(label + ' returned nothing and cannot say why' + (shown ? ' (' + code + ': ' + shown + ')' : ' (' + code + ')') + ': there may be no results, the login may be missing or expired, or the page may have changed' + (spec.login?.hint ? '; ' + spec.login.hint : ''), 'ENGINE_EMPTY', false, undefined, 'empty_unconfirmed')
   if (has(codes.empty)) return new EngineError(label + ' returned no results', 'ENGINE_EMPTY', false)
-  if (has(codes.blocked) || (message !== undefined && includesAny(message, codes.blockedPatterns))) return blockedPageError(label, (code ? code + ': ' : '') + (shown ?? 'no message'))
+  // The site's risk control: said as such, and NOT as an expired login (the login is fine; the request was refused).
+  if (has(codes.riskControl)) return tagged(new CliAdapterError(label + ': the site blocked the request (' + (code ? code + ': ' : '') + (shown ?? 'no message') + '); this is risk control, not an expired login', 'CLI_FAILED', RISK_HINT, false), 'blocked')
+  if (has(codes.blocked) || (message !== undefined && includesAny(message, codes.blockedPatterns))) return blockedPageError(label, (code ? code + ': ' : '') + (shown ?? 'no message'), code === 'RATE_LIMITED' ? 'rate_limited' : 'blocked')
+  if (has(codes.unavailable)) {
+    // A caller that knows the tool better (opencli: which Chrome profile) may say more than "could not reach its browser".
+    const refined = refineUnavailable?.(message)
+    if (refined) return tagged(new CliAdapterError(refined.message, 'CLI_FAILED', refined.hint, false), refined.loginOutcome)
+  }
   if (has(codes.unavailable)) return new CliAdapterError(label + ' could not reach its browser: ' + (shown ?? code), 'CLI_FAILED', 'check that the browser the tool drives is running and its bridge / extension is connected (opencli: OpenCLI Browser Bridge in your own Chrome; `opencli doctor` checks it)', false)
+  if (has(codes.busy)) return new CliAdapterError(label + ' is busy: another ' + label + ' process holds the browser session of this site' + (shown ? ' (' + shown + ')' : '') + '; this is not a login problem', 'CLI_FAILED', 'wait until the other ' + label + ' command has finished, then search again (a retry in a few seconds is enough)', true)
   if (has(codes.timeout)) return new EngineError(label + ' timed out' + (shown ? ': ' + shown : ''), 'ENGINE_TIMEOUT', true)
-  if (has(codes.usage)) return new CliAdapterError(label + ' rejected the command arguments of this adapter: ' + (shown ?? code), 'CLI_CONTRACT_MISMATCH', 'the installed ' + label + ' does not match this adapter: check `sources.deps`')
+  if (has(codes.usage) || (code !== undefined && codes.usagePrefixes?.some(prefix => code.startsWith(prefix)))) return new CliAdapterError(label + ' rejected the command arguments of this adapter: ' + (shown ?? code), 'CLI_CONTRACT_MISMATCH', 'the installed ' + label + ' does not match this adapter: check `sources.deps`')
   if (code === undefined && codes.notLoggedInExit?.includes(result.code)) return notLoggedIn()
+  if (code === undefined && codes.usageExit?.includes(result.code)) return new CliAdapterError(label + ' rejected the command arguments of this adapter' + (result.stderr.trim() ? ': ' + redact(capText(result.stderr.trim().split(/\r?\n/)[0]!, 160)) : ''), 'CLI_CONTRACT_MISMATCH', 'the installed ' + label + ' does not match this adapter: check `sources.deps`')
   if (code !== undefined || shown !== undefined) return new CliAdapterError(label + ' search failed: ' + (code ? '[' + code + '] ' : '') + (shown ?? 'no message'), 'CLI_FAILED', undefined, true)
   return undefined
 }
@@ -408,6 +439,8 @@ export interface CliRunOptions {
   operation?: 'search' | 'read'
   /** Resolved command (a path or the bin name); default `spec.bins[0]`. */
   bin?: string
+  /** Directories put in front of the child's PATH (the probe's `pathPrefix`: a launcher found outside PATH needs a node). The rest of the clean environment is unchanged. */
+  pathPrefix?: readonly string[]
   /** Test seams. */
   run?: typeof runCli
   env?: NodeJS.ProcessEnv
@@ -417,6 +450,10 @@ export interface CliRunOptions {
   skipCredentialGate?: boolean
   /** Test seam: the clock `{ time }` fields read relative texts (`3小时前`) against. */
   now?: number
+  /** Arguments put in front of the argv the spec builds: the root options of the tool (opencli `--profile X`). Never part of a spec, so a user-defined adapter cannot set them. */
+  rootArgs?: readonly string[]
+  /** Refines an `unavailable` failure by the tool's own message (see {@link RefineUnavailable}). */
+  refineUnavailable?: RefineUnavailable
   /** Sees what the command printed (secrets redacted) before it is interpreted: the settings card's trial shows the tool's own words. */
   observe?: (result: { code: number; stdout: string; stderr: string }) => void
 }
@@ -457,12 +494,12 @@ export async function runCliSearchDetailed(spec: CliAdapterSpec, input: CliRunIn
     }
   }
 
-  const argv = buildArgv(search, input)
+  const argv = [...options.rootArgs ?? [], ...buildArgv(search, input)]
   const run = options.run ?? runCli
   const result: CliResult = await run(options.bin ?? spec.bins[0]!, argv, {
     timeoutMs: spec.timeoutMs,
     signal: input.signal,
-    env: buildCliEnv(spec, source),
+    env: withPathPrefix(buildCliEnv(spec, source), options.pathPrefix),
     cleanEnv: true,
     maxOutput: spec.maxOutputBytes,
     outputEncoding: 'utf-8',
@@ -478,9 +515,10 @@ export async function runCliSearchDetailed(spec: CliAdapterSpec, input: CliRunIn
 
   const combined = result.stderr + '\n' + result.stdout
   const notLoggedIn = (): CliAdapterError => new CliAdapterError(label + ' is not logged in', 'CLI_NOT_LOGGED_IN', loginHint(spec))
-  if (result.code !== 0) {
+  // OpenCLI 2.x prints a failure as one JSON line on STDOUT (1.8.x: YAML on stderr). An `{ ok: false, error }` envelope is a failure even with exit code 0.
+  if (result.code !== 0 || failureEnvelope(result.stdout)) {
     // The tool's own error code, when the spec knows its failure format.
-    const mapped = mapToolFailure(search.errorCodes, result, spec, redact)
+    const mapped = mapToolFailure(search.errorCodes, result, spec, redact, options.refineUnavailable)
     if (mapped) throw mapped
     if (includesAny(combined, search.notLoggedInPatterns)) throw notLoggedIn()
     if (includesAny(combined, search.emptyWhen)) throw new EngineError(label + ' returned no results', 'ENGINE_EMPTY', false)
@@ -501,7 +539,7 @@ export async function runCliSearchDetailed(spec: CliAdapterSpec, input: CliRunIn
     ;({ sources, skipped } = mapCliItemsDetailed(search.output, items, Math.min(Math.max(Math.trunc(input.count) || 1, 1), search.maxCount ?? input.count), options.now))
   } catch (error) {
     if (error instanceof CliAdapterError && error.code === 'CLI_FAILED' && includesAny(combined, search.notLoggedInPatterns)) throw notLoggedIn()
-    if (error instanceof CliAdapterError) throw new CliAdapterError(redact(error.message), error.code as CliErrorCode, error.hint, error.retryable)
+    if (error instanceof CliAdapterError) throw tagged(new CliAdapterError(redact(error.message), error.code as CliErrorCode, error.hint, error.retryable), error.loginOutcome)
     throw error
   }
   if (!sources.length) {

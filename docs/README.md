@@ -11,6 +11,7 @@
 | [search-and-evidence.md](./guide/search-and-evidence.md) | 适用情形、平台来源、证据包模式（相关度门、有界第二轮） |
 | [evidence-scoring.md](./guide/evidence-scoring.md) | Jev 提示词（rubric）、评分模型 provider 与用量上限、覆盖判定 |
 | [web-provider.md](./guide/web-provider.md) | 让宿主内置 `web_search` / `web_fetch` 经过本插件（`ctx.web` provider） |
+| [mcp-server.md](./guide/mcp-server.md) | 独立 MCP 服务器 `dsh-web-mcp`（任何 MCP 客户端；Claude Code / Codex / Antigravity / dsh 连接器的接入、写操作审批、数据目录、密钥） |
 | [tools-and-actions.md](./guide/tools-and-actions.md) | `web_index` / `web_call`、全部动作、旧工具映射、审批与超时、输出预算 |
 | [config.md](./guide/config.md) | 配置的四层、全部顶层键与默认值、需要重启的设置、agent 覆盖层与 `config.*` |
 | [settings-panel.md](./guide/settings-panel.md) | 设置面板的分组与字段 |
@@ -20,6 +21,7 @@
 | [platform-login.md](./guide/platform-login.md) | 平台登录态：opencli 优先、AuthProfile 与 `browserBindings`（原 `LOGIN.md`） |
 | [browser-scripts.md](./guide/browser-scripts.md) | 浏览器脚本与自动化分层、RulePack、Recipe、UserScript、OpenCLI |
 | [custom-platforms.md](./guide/custom-platforms.md) | 自定义平台与结果选择器覆盖 |
+| [own-platforms.md](./guide/own-platforms.md) | 自有平台：要登录的公司系统 / 自建服务，说明文件、入口、限速、登录规则 |
 | [history.md](./guide/history.md) | 历史管理 |
 | [development.md](./guide/development.md) | 开发、测试、文档检查 |
 
@@ -30,6 +32,10 @@
 | [IMPLEMENTATION.md](./dev/IMPLEMENTATION.md) | 具体实现（架构 / 工具 / 设计决策 / 激活步骤 / 排障教训 / Roadmap） |
 | [RESEARCH.md](./dev/RESEARCH.md) | 调研记录（MediaCrawler / Agent-Reach / 脚本猫油猴 / opencli / playwright / DSH 机制 / dsh-plugin 社区 / 中文社区平台） |
 | [overlay-design.md](./dev/overlay-design.md) | agent 覆盖层设计 |
+
+## 宿主升级分析
+
+- [dsh-0.3.0-analysis.md](./dsh-0.3.0-analysis.md)：DSH 0.3.0 相对 0.2.2 的破坏性变更、新特性，本插件的适配与跟进建议。
 
 ## validation/：验证记录（原样保留）
 

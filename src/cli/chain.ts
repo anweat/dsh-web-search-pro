@@ -17,9 +17,11 @@ import type { ResolvedConfig } from '../config.ts'
 import { BUILTIN_CLI_SPECS } from './builtin-specs.ts'
 import { backendServes, CHAIN_PLATFORMS, DEFAULT_CHAINS, OPENCLI_SITE_OF } from './chains-spec.ts'
 import { cliSpecEngine, disabledBySettings, probeError, specReadiness, type SpecReadiness } from './engine.ts'
-import { listOpencliSites, OPENCLI_PROBE, opencliSiteVerification, planOpencliSearch } from './opencli.ts'
+import { discoverOpencliSite, OPENCLI_PROBE, opencliSiteVerification, planOpencliSearch, withWarmSession } from './opencli.ts'
 import { cachedProbe, probeCli } from './probe.ts'
 import { CliAdapterError, runCliSearchDetailed } from './runner.ts'
+import { classifyOpencliConnect, opencliProfileProblem } from './opencli-profile.ts'
+import { profileDisconnectedProblem, runWithLogin, withProfileHints } from '../login-profile.ts'
 import { resolveCliAdapters, USER_DEFINED, type CliAdapterSpec } from './spec.ts'
 
 export type BackendKind = 'cli' | 'opencli' | 'browser-opencli' | 'browser-search' | 'rest' | 'custom-cli'
@@ -91,17 +93,50 @@ function opencliLeg(platform: string, ctx: ChainContext): ChainLeg {
       const probe = cachedProbe(OPENCLI_PROBE)
       return disabledBySettings({ id: 'opencli' }, ctx.deps) ?? (probe && probe.state !== 'detected' ? probeError(OPENCLI_PROBE, probe)?.message : undefined)
     },
-    async search(query, count, signal) {
+    async search(query, count, signal, options) {
       const off = disabledBySettings({ id: 'opencli' }, ctx.deps)
       if (off) throw new CliAdapterError(off, 'CLI_NOT_FOUND')
       const probe = await probeCli(OPENCLI_PROBE)
       const failure = probe.state === 'detected' ? undefined : probeError(OPENCLI_PROBE, probe)
       if (failure) throw failure
-      const plan = await planOpencliSearch(platform, site)
+      const plan = await planOpencliSearch(platform, site, probe.version)
       if (!plan.spec) throw new CliAdapterError(plan.problem ?? 'opencli site ' + site + ' cannot be used by this adapter', 'CLI_CONTRACT_MISMATCH', plan.hint)
       const spec = plan.spec
-      const { sources, skipped } = await runCliSearchDetailed(spec, { query, count, signal }, { platform, bin: probe.path ?? 'opencli' })
-      return { sources, via: 'opencli', backend: 'opencli', ...skipped ? { notes: [skipped + ' result' + (skipped === 1 ? '' : 's') + ' without a link skipped'] } : {} }
+      const profileProblem = opencliProfileProblem(ctx.config.opencliProfile)
+      if (profileProblem) throw new CliAdapterError('opencli: ' + profileProblem, 'CLI_FAILED', '在 wsp 设置 `opencliProfile` 里填 profile 的别名或 id（`opencli profile list` 可以查看），或留空使用 opencli 自己的默认')
+      // `--profile` is a root option of opencli, placed before the subcommand; only this search touches the browser (`list`, `--version` and `--help` are local).
+      // One shared loop (login-profile.ts) picks the profile(s): the setting, else the browser's login plan (candidates, failover, site turn), else the browser's rule.
+      const browser = ctx.deps.browser
+      const { value, notes, profile, suggestions } = await runWithLogin({
+        browser, platform, setting: ctx.config.opencliProfile, scope: options?.login?.scope, signal,
+        run: async (login, warm) => runCliSearchDetailed(warm ? withWarmSession(spec) : spec, { query, count, signal }, {
+          platform, bin: probe.path ?? 'opencli', rootArgs: login.rootArgs,
+          refineUnavailable: message => {
+            const problem = classifyOpencliConnect(message)
+            if (!problem) return undefined
+            const own = problem.kind === 'profile_disconnected' && login.source === 'browser' && login.profile ? profileDisconnectedProblem(login, platform) : problem
+            return { message: own.message, hint: own.hint, loginOutcome: 'profile_disconnected' }
+          },
+          ...probe.pathPrefix ? { pathPrefix: probe.pathPrefix } : {},
+        }),
+        // The browser already knows this profile is not connected: opencli would wait for the extension for most of a minute. Fail at once (nothing to report: no row would change).
+        disconnected: login => {
+          const problem = profileDisconnectedProblem(login, platform)
+          const error = new CliAdapterError(problem.message, 'CLI_FAILED', problem.hint, false)
+          error.loginOutcome = 'profile_disconnected'
+          return error
+        },
+        busy: (message, hint) => new CliAdapterError('opencli: ' + message, 'CLI_FAILED', hint, true),
+        exhausted: (message, hint, outcome) => {
+          const error = new CliAdapterError('opencli: ' + message, outcome === 'needs_login' ? 'CLI_NOT_LOGGED_IN' : 'CLI_FAILED', hint, false)
+          error.loginOutcome = outcome
+          return error
+        },
+        decorate: (error, login) => withProfileHints(error, { browser, login, platform }),
+      })
+      const { sources, skipped } = value
+      const resultNotes = [...notes, ...skipped ? [skipped + ' result' + (skipped === 1 ? '' : 's') + ' without a link skipped'] : []]
+      return { sources, via: 'opencli', backend: 'opencli', ...profile ? { loginProfile: profile } : {}, ...resultNotes.length ? { notes: resultNotes } : {}, ...suggestions?.length ? { loginSuggestions: suggestions } : {} }
     },
   }
   return {
@@ -111,9 +146,9 @@ function opencliLeg(platform: string, ctx: ChainContext): ChainLeg {
       if (off) return { ready: false, installation: 'missing', reason: 'opencli: ' + off, code: 'disabled' }
       const probe = await probeCli(OPENCLI_PROBE)
       if (probe.state !== 'detected') return { ready: false, installation: probe.state, ...probe.version ? { version: probe.version } : {}, reason: 'opencli: ' + (probe.reason ?? 'not installed') + (probe.state === 'missing' ? '' : ''), code: probe.state === 'missing' ? 'cli_missing' : 'cli_incompatible' }
-      const listed = await listOpencliSites()
-      const entry = listed.sites?.get(site)
-      if (!entry) return { ready: false, installation: 'detected', ...probe.version ? { version: probe.version } : {}, reason: 'opencli: ' + (listed.problem ?? 'no read `search` command for the site ' + site + ' in `opencli list`'), code: 'unsupported' }
+      const found = await discoverOpencliSite(site, { version: probe.version })
+      const entry = found.entry
+      if (!entry) return { ready: false, installation: 'detected', ...probe.version ? { version: probe.version } : {}, reason: 'opencli: ' + (found.problem ?? 'no read `search` command for the site ' + site), code: 'unsupported' }
       return { ready: true, installation: 'detected', ...probe.version ? { version: probe.version } : {}, ...entry.strategy === 'public' ? { credential: 'not_required' as const } : {} }
     },
   }

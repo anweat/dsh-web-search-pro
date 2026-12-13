@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Web Search Pro 增强搜索",
+    "description": "DeepSeek Harness 的可持久化多来源网页搜索：DeepSeek 搜索、Exa、博查、DuckDuckGo、Bing 以及 GitHub、B 站、YouTube、小红书、Reddit 等社区来源，带证据流水线、SQLite 缓存和网页读取。"
+  }
+}

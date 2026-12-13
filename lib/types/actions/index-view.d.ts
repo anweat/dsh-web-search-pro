@@ -13,6 +13,8 @@ export interface IndexEnvironment {
     skillAvailable: boolean;
     /** The dsh-browser service is present and complete. */
     browserReady: boolean;
+    /** One line per own platform (platforms.*), shown at the root and in the `platforms` group. */
+    ownPlatforms?: readonly string[];
 }
 /** The fallback guide shown at the root when no skill service is present (kept under ~300 tokens). */
 export declare const COMPACT_GUIDE: string;

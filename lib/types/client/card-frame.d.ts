@@ -12,9 +12,13 @@ import { type ChainInput } from '../default-chain.ts';
 import { type Card } from './field-rows.tsx';
 import type { WebSearchCardState } from './form.ts';
 /** What the default chain rule reads from the staged settings: the list, the preferences, the ready common sources, the policy. */
-export declare function chainInputOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'>): ChainInput;
+export declare function chainInputOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'> & {
+    server?: WebSearchCardState['server'];
+}): ChainInput;
 /** The chain a plain search would try, from the staged settings; undefined when the draft leaves nothing to try. */
-export declare function chainOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'>): string[] | undefined;
+export declare function chainOf(snapshot: Pick<WebSearchCardState, 'fields' | 'credentials'> & {
+    server?: WebSearchCardState['server'];
+}): string[] | undefined;
 /**
  * The chain a plain search tries once the agent's changes (engines, priority, disabled of the overlay) are on top of the staged settings,
  * by the same rule; undefined while the agent changed none of the three, an empty list when it would leave nothing to try.

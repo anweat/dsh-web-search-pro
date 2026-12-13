@@ -250,12 +250,15 @@ test('headless: an "ask" the Host cannot put to a person is refused, never run â
   // closed"); a session policy of `never` rejects it at once. Only `allowed-once` runs the tool. This test pins those strings in the installed Host
   // so an upgrade that changes the behaviour is noticed here; test/config-actions.test.ts checks the plugin half (upsert_cli asks in every mode).
   // 0.2.2 moved the tool pipeline (and `serviceAsk`) out of lib/index.js into lib/pipeline.js with the same behaviour, so search every lib file.
+  // 0.3.0-rc.1 keeps the same outcomes but wraps each denial in `approvalDenial(reason, code)` (structured `APPROVAL_*` codes), and an
+  // agent-less call is denied too, so the deny assertions accept both spellings.
   const toolsLib = path.resolve(import.meta.dirname, '..', 'node_modules', '@deepseek-ai', 'dsh-tools', 'lib')
   const host = fs.readdirSync(toolsLib).filter(file => file.endsWith('.js')).map(file => fs.readFileSync(path.join(toolsLib, file), 'utf8')).join('\n')
   assert.match(host, /const gate = await this\.ctx\.waterfall\(carrier, "tools\/pre-execute"[\s\S]{0,200}gate\.kind === "ask" \? await this\.serviceAsk\(exec, gate\)/)
-  assert.match(host, /const approval = this\.ctx\.get\("approval"\);\s*if \(approval === void 0\) return \{\s*decision: \{\s*kind: "deny",\s*reason: ask\.reason \?\? `tool "\$\{exec\.name\}" requires approval \(not yet supported\)`/)
+  assert.match(host, /const approval = this\.ctx\.get\("approval"\);\s*if \(approval === void 0\) return \{\s*decision: (?:\{\s*kind: "deny",\s*reason: |approvalDenial\()ask\.reason \?\? `tool "\$\{exec\.name\}" requires approval \(not yet supported\)`/)
   assert.match(host, /case "allowed-once": return \{\s*decision: \{ kind: "allow" \}/)
   assert.match(host, /case "unavailable": return \{[\s\S]{0,120}requires approval, but no approval channel is available/)
+  assert.doesNotMatch(host, /case "unavailable": return \{\s*decision: \{ kind: "allow" \}/, 'unavailable never runs the tool')
   const approvalPkg = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'node_modules', '@deepseek-ai', 'dsh-user-approval', 'lib', 'index.js'), 'utf8')
   assert.match(approvalPkg, /"approval\/request", req, \(\) => Promise\.resolve\("unavailable"\)/, 'no answerer: unavailable, which the tool layer denies')
   assert.match(approvalPkg, /actions that require approval are rejected automatically/, 'policy never: rejected')

@@ -1,12 +1,12 @@
 # 配置参考
 
-> 适用版本：dsh-web-search-pro 0.2.4 · [返回 README](../../README.md) · [文档索引](../README.md)
+> 适用版本：dsh-web-search-pro 0.3.1 · [返回 README](../../README.md) · [文档索引](../README.md)
 
 ## 配置的四层
 
 越靠前越日常：
 
-1. **DSH 可视化面板**：打开 `设置 → 插件 → 插件配置 → Web Search Pro`（各分组见[设置面板](./settings-panel.md)）。修改先保留为本地草稿，点击“保存”后写入 `settings.yaml` 并热更新，支持放弃修改和逐字段恢复部署值。
+1. **DSH 可视化面板**：打开设置卡片（DSH 0.3.0 起在 `插件 → 已安装插件 → Web Search Pro 增强搜索` 的详情页里，README 下面；DSH 0.2.x 在 `设置 → 插件 → 插件配置 → Web Search Pro`；各分组见[设置面板](./settings-panel.md)）。修改先保留为本地草稿，点击“保存”后写入 `settings.yaml` 并热更新，支持放弃修改和逐字段恢复部署值。
 
    - Exa、Jina、GitHub、博查、DeepSeek 与各需 Key 来源的密钥通过 DSH Credentials 写入，面板只显示“已配置/未配置”，不会把明文密钥读回浏览器，也不会把密钥值写进 `settings.yaml`。
    - `platformRules`、`customPlatforms`、`browserBindings`、Playwright、自定义评分 provider 等使用 JSON 对象编辑器；格式、数值范围或服务端校验不通过时会阻止保存，并在字段下方给出与服务端一致的错误信息。
@@ -90,6 +90,7 @@
 | | `exaContentsTotalChars` | `30000` | `read.contents` 全部 URL 合计字符数 | |
 | 平台与运行时 | `enableCliBackends` | `true` | 允许本机 CLI 后端（bili、yt-dlp、OpenCLI、Agent Reach 等） | |
 | | `opencliEnabled` | `true` | 允许 OpenCLI 后端 | |
+| | `opencliProfile` | 空 | OpenCLI 使用的 Chrome profile（别名或 id，`opencli profile list` 可查看），以 `--profile` 传给每次搜索；Chrome 里有多个 profile 连着 OpenCLI 时必填，留空 = OpenCLI 自己的默认。1–64 个字符，不含空白，不以 `-` 开头 | |
 | | `agentReachEnabled` | `true` | 允许 Agent Reach 后端 | |
 | | `twitterAuthToken` / `twitterAuthTokenEnv` | — / `TWITTER_AUTH_TOKEN` | twitter-cli 的 Cookie 值（可选后备才需要） | |
 | | `twitterCt0` / `twitterCt0Env` | — / `TWITTER_CT0` | 同上 | |

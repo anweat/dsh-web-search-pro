@@ -10,6 +10,19 @@
  */
 import { type ReactNode } from 'react';
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'outline';
+/**
+ * A progress bar for an operation the user waits on (DSH 0.3.0 plugin guideline), measured against the time the operation may take
+ * at most: the bar fills with elapsed / budget and stops at 95% until the operation ends, because time is all the plugin can measure.
+ * `text(seconds, maxSeconds)` writes the line under it. Ticks twice a second while mounted; a reduced-motion preference is honoured by
+ * the stylesheet (no transition).
+ */
+export declare function ProgressBar(props: {
+    startedAt: number;
+    budgetMs: number;
+    label: string;
+    text: (seconds: number, maxSeconds: number) => string;
+    data?: string;
+}): import("react").JSX.Element;
 /** A read-only badge. */
 export declare function Badge(props: {
     tone?: Tone;
