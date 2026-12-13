@@ -4,6 +4,7 @@ import { type RubricKind } from '../pipeline/rubrics-spec.ts';
 import type { Context } from './context-types.ts';
 import { BUDGET_SPECS, CREDENTIAL_IDS, FIELD_SPECS, KEYED_SPECS, PATH_SPECS, type CredentialId, type FieldSpec, type SettingField } from './form-specs.ts';
 import { type OverlayView, type StatusView, type TrialRequest, type TrialResult } from '../rpc-types.ts';
+import { type SyncedConfig } from './synced-config.ts';
 export { BUDGET_SPECS, CREDENTIAL_IDS, FIELD_SPECS, KEYED_SPECS, PATH_SPECS };
 export type { CredentialId, SettingField };
 export interface CardFieldState {
@@ -67,12 +68,19 @@ export interface ServerState {
     loading: boolean;
     failed: boolean;
     status?: StatusView;
+    /**
+     * DSH 0.3.0+: the browser face receives the running plugin's volatile settings (synced Config) and the card reads the readiness
+     * again whenever they change, wherever the change came from. False on 0.2.x hosts (the card refreshes after its own save only).
+     */
+    live: boolean;
     /** The trial run of a custom CLI draft: idle, running, or the last outcome. */
     trial: {
         state: 'idle' | 'running' | 'done' | 'failed';
         id?: string;
         result?: TrialResult;
         error?: string;
+        startedAt?: number;
+        budgetMs?: number;
     };
     overlay: OverlayCardState;
 }
@@ -100,6 +108,11 @@ export interface WebSearchCardState {
 export declare const ALL_SPECS: readonly FieldSpec[];
 /** The specs of the dynamic fields among `fields` (the text view prints them next to the fixed ones). */
 export declare function dynamicSpecsOf(fields: Readonly<Record<string, unknown>>): FieldSpec[];
+/**
+ * The longest a trial may take: the probe (`--version` and `--help`, 8 s each, cli/probe.ts) and then the search under the spec's
+ * own timeout (15 s when the draft has none). The progress bar is measured against it.
+ */
+export declare function trialBudgetMs(spec: unknown): number;
 export declare class WebSearchSettingsController {
     private readonly scope;
     private readonly ctx;
@@ -117,11 +130,18 @@ export declare class WebSearchSettingsController {
     private credentialStates;
     private server;
     private trialGeneration;
-    constructor(scope: ConfigForm<Record<string, unknown>>, ctx: Context);
+    /** Stops watching the synced Config (DSH 0.3.0+); a no-op otherwise. */
+    private readonly stopSync;
+    /** When the synced Config last changed (ms), to tell whether a save was already followed by a push. */
+    private lastSync;
+    constructor(scope: ConfigForm<Record<string, unknown>>, ctx: Context, synced?: SyncedConfig);
     /** The Host's RPC client, read when it is used (the service may arrive after the card was registered); undefined where there is none. */
     private rpc;
     /** Ask the plugin what is ready now (the same local probes as `sources.status`). Silent when the Host has no transport. */
     refreshStatus(): Promise<void>;
+    private pollTimer;
+    private disposed;
+    private pollStatus;
     private setOverlay;
     /** Read what the agent overlay holds (once when the panel opens, and on the refresh button). Silent where the Host has no transport. */
     refreshOverlay(): Promise<void>;

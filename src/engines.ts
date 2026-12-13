@@ -13,6 +13,7 @@ import { PLATFORM_SEARCH_SPECS, parseCookieString, type PlatformSearchSpec } fro
 import type { CustomPlatformSpec } from './config.ts'
 import { ExaClient, type ExaSearchRequest } from './exa-client.ts'
 import { EngineError } from './engine-error.ts'
+import type { DeepSeekCredential, DeepSeekCredentialState, DeepSeekPath } from './deepseek-auth.ts'
 import { cliSpecEngine, specEnv } from './cli/engine.ts'
 import { builtinSpecById } from './cli/builtin-specs.ts'
 import { buildArgv, missingEnv, parseCliOutput } from './cli/runner.ts'
@@ -103,6 +104,11 @@ export interface EngineDeps {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
   /** Test seam: replaces the DNS lookup of the SSRF check. */
   lookup?: (hostname: string) => Promise<{ address: string; family?: number }[]>
+  /**
+   * DeepSeek Search / Fetch credentials (router): the host's `ctx.deepseekAuth` first, then the plugin's own key. `state` is
+   * checked without releasing anything; `authorize` releases one credential for one request. Absent: `sourceKeys.deepseek` alone.
+   */
+  deepseek?: { state: DeepSeekCredentialState; authorize(path: DeepSeekPath, signal?: AbortSignal): Promise<DeepSeekCredential | undefined> }
   /** API keys of the keyed sources by route id (`tavily`, `brave`, ...): config literal -> credentials ref -> environment (router). */
   sourceKeys?: Readonly<Record<string, string>>
   /** Base URL overrides of the keyed sources by route id (settings `keyedSources.<id>.baseUrl`). */

@@ -388,7 +388,7 @@ test('router end to end: with a key a plain search answers from DeepSeek first a
     const ds = report.find(x => x.route === 'deepseek')!
     assert.deepEqual([ds.common, ds.readiness.credential, ds.readiness.available, ds.unverified, ds.costTier], [true, 'configured', true, undefined, 'paid'])
     const { commonSources } = await import('../src/actions/sources.ts')
-    assert.deepEqual(commonSources(report), { common: [{ id: 'deepseek', label: 'DeepSeek Search', ready: true }] })
+    assert.deepEqual(commonSources(report), { common: [{ id: 'deepseek', label: 'DeepSeek Search', ready: true, credentialSource: 'plugin key (settings / credentials ref / environment)' }] })
     assert.ok(!JSON.stringify(report).includes(KEY), 'the status shows no key')
   } finally { globalThis.fetch = realFetch; h.cleanup() }
   const bare = routerFor({})
@@ -652,10 +652,10 @@ test('the read.fetch action offers mode=deepseek and rejects other modes; the ro
   const env = routerFor({ allowProxyFakeIp: true, keyedSources: { deepseek: { baseUrl: 'https://gw.example.test/v1/tools' } } }, { DEEPSEEK_API_KEY: KEY })
   try {
     const access = await env.router.deepseekAccess()
-    assert.deepEqual([access?.apiKey, access?.baseUrl, access?.allowProxyFakeIp], [KEY, 'https://gw.example.test/v1/tools', true])
+    assert.deepEqual([access?.credential.source, access?.credential.headers.authorization, access?.credential.endpoint, access?.allowProxyFakeIp], ['plugin-key', 'Bearer ' + KEY, 'https://gw.example.test/v1/tools/fetch', true])
   } finally { env.cleanup() }
   const cred = routerFor({}, {}, ref => ref === 'DEEPSEEK_API_KEY' ? KEY : undefined)
-  try { assert.equal((await cred.router.deepseekAccess())?.apiKey, KEY) } finally { cred.cleanup() }
+  try { assert.equal((await cred.router.deepseekAccess())?.credential.headers.authorization, 'Bearer ' + KEY) } finally { cred.cleanup() }
 })
 
 // ── nothing leaks ────────────────────────────────────────────────────────────

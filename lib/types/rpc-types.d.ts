@@ -12,14 +12,17 @@
  */
 import type { OverlayView } from './overlay-types.ts';
 import type { PendingRestart } from './restart.ts';
+import type { LongOpView } from './long-ops.ts';
 /** The channel prefix this plugin registers with the Host transport (Browser registers `/dsh-browser-assets` the same way). */
 export declare const RPC_CHANNEL = "/dsh-web-search-pro";
 /** `status`: readiness by source route id and by the backend legs of each platform chain (`<platform>/<backend>`). */
 export interface StatusView {
+    /** `credentialSource`: where a ready source's credential comes from (DeepSeek: the DSH host's ctx.deepseekAuth or the plugin key). */
     sources: Record<string, {
         available: boolean;
         reason?: string;
         confidence: number;
+        credentialSource?: string;
     }>;
     legs: Record<string, {
         ready: boolean;
@@ -28,6 +31,8 @@ export interface StatusView {
     }>;
     /** Settings the configuration holds that the running plugin only reads at start-up (the card shows "restart the plugin"). */
     pendingRestart?: PendingRestart[];
+    /** Long operations running now (installing a CLI dependency) and those that ended in the last minute: the card shows progress. */
+    operations?: LongOpView[];
     /** The agent overlay in one line: how many keys it overrides and whether it is being ignored. */
     overlay?: {
         revision: number;
@@ -36,7 +41,7 @@ export interface StatusView {
         problem?: string;
     };
 }
-export type { OverlayView, PendingRestart };
+export type { LongOpView, OverlayView, PendingRestart };
 /** `overlay.revoke`: the keys to drop (`OverlayItem.key`), or `'all'`; `adopted` says the value was first written into the configuration. */
 export interface RevokeRequest {
     keys: string[] | 'all';
