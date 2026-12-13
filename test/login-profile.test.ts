@@ -15,6 +15,9 @@ import { chainEngine } from '../src/providers/platforms.ts'
 import { loginOutcomeOf, profileLoginHint, reportLogin, resolveLoginProfile } from '../src/login-profile.ts'
 import { BROWSER_020 } from './browser-stub.ts'
 import { fakeOpencli, posix, withCommands } from './cli-helpers.ts'
+import { keepEventLoopAlive } from './keep-alive.ts'
+
+keepEventLoopAlive()
 
 // ── resolution (pure) ───────────────────────────────────────────────────────
 

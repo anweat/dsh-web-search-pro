@@ -18,6 +18,9 @@ import { checkOutput } from '../src/actions/schema.ts'
 import { runWithLogin, suggestionLines, suggestionsFor, withSuggestionsFirst } from '../src/login-profile.ts'
 import { BROWSER_020 } from './browser-stub.ts'
 import { failover, HOME, ROUTES, swallow, title, withEnv, WORK } from './login-harness.ts'
+import { keepEventLoopAlive } from './keep-alive.ts'
+
+keepEventLoopAlive()
 
 registerHooks({
   resolve(specifier, context, nextResolve) {

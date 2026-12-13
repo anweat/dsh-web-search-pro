@@ -14,6 +14,9 @@ import { createPlatformCacheKey, createSearchCacheKey } from '../src/cache-key.t
 import { expectedPlanProfile, loginScopeOf, loginScopeProblem, readLoginPlan, runWithLogin } from '../src/login-profile.ts'
 import { BROWSER_020 } from './browser-stub.ts'
 import { fakeOpencli, OPENCLI_SILENT_HELP, posix, withCommands } from './cli-helpers.ts'
+import { keepEventLoopAlive } from './keep-alive.ts'
+
+keepEventLoopAlive()
 
 // ── the two routes behind one harness ────────────────────────────────────────
 //   browser:    reddit through dsh-browser's OpenCLI (browser.opencli stub)
