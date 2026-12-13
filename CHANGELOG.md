@@ -2,7 +2,12 @@
 
 ## 未发布
 
-- **独立的 MCP 服务器 `dsh-web-mcp`（`bin/dsh-web-mcp.mjs`）。** 把动作分发器包成 stdio MCP 服务器，供 Claude Code 等客户端使用，不经 dsh 宿主：工具 `web_search`、`web_fetch`、`web_index`、`web_call`（只读动作）、`web_admin`（写动作），浏览器加载成功时另有 `browser_index` / `browser_call`。数据目录默认 `~/.claude-web/`（`CLAUDE_WEB_HOME`），不写 `~/.dsh`；密钥先找环境变量，再只读地找 dsh 凭据存储里同名的条目，只放在内存里。浏览器需要 dsh-browser 的 standalone 入口，已发布版本（到 0.3.0）还没有，要用 `CLAUDE_WEB_BROWSER_MODULE` 指向 dsh-browser `feat/mcp-server` 分支的检出。新增运行时依赖 `@modelcontextprotocol/sdk` 1.32.2。详见 [MCP 服务器](docs/guide/mcp-server.md)。
+- **独立的 MCP 服务器 `dsh-web-mcp`（`bin/dsh-web-mcp.mjs`）。** 把动作分发器包成 stdio MCP 服务器，任何 MCP 客户端都能用（文档给出 Claude Code、Codex、Antigravity、dsh 0.3.0 连接器的接入配置），不经 dsh 宿主：工具 `web_search`、`web_fetch`、`web_index`、`web_call`（只读动作）、`web_admin`（写动作），浏览器加载成功时另有 `browser_index` / `browser_call`。
+  - **写操作的审批（`DSH_WEB_APPROVAL`）。** 默认 `auto`：客户端支持 MCP elicitation 时每次 `web_admin` 先弹确认，不支持时拒绝；`client` 把客户端自己的按工具授权当作审批（原来的行为），`readonly` 不提供 `web_admin`。浏览器里 dsh 会审批的动作只在 `client` 下放行。没有审批提示的客户端因此默认只能读。
+  - **中性命名。** 环境变量是 `DSH_WEB_*`，数据目录默认 `~/.dsh-web/`。早期的 `CLAUDE_WEB_*` 继续作为别名；`~/.dsh-web/` 不存在而 `~/.claude-web/` 存在时直接用旧目录，不迁移。
+  - **数据与密钥。** 不写 `~/.dsh`；密钥先找环境变量，再只读地找 dsh 凭据存储里同名的条目，只放在内存里。
+  - **浏览器。** 需要 dsh-browser 的 standalone 入口，已发布版本（到 0.3.0）还没有，要用 `DSH_WEB_BROWSER_MODULE` 指向 dsh-browser `feat/mcp-server` 分支的检出。
+  - 新增运行时依赖 `@modelcontextprotocol/sdk` 1.32.2。详见 [MCP 服务器](docs/guide/mcp-server.md)。
 **用户能得到什么：** 登录和会话相关的一组修复（P0）。独立 opencli 在桌面版宿主里更容易被找到，版本不对时说清楚；微博 / 贴吧 / 抖音先走 opencli，再走搜索页；搜索页平台的失败不再一律说成“需要登录或选择器”，而是按页面的真实状态说明；保存登录态的脚本默认写到 dsh-browser 的 auth 目录。另有一个小补丁（M0）：可以指定 opencli 用哪个 Chrome profile，连着多个 profile 时报错说清楚。Config 只新增一个可选设置 `opencliProfile`（不填时行为不变），没有破坏性变更（`platformBackends` 里你显式写的顺序照旧原样优先）。
 
 **真实站点上跑过什么（2026-11-25，直接跑 opencli，没有经过本插件解析）：** 微博、抖音、小红书、贴吧、知乎、X、B 站、Reddit，1.8.8 与 2.0.3 各一轮。微博未登录 4 次都是 `NOT_FOUND`、登录后立刻有结果；抖音未登录是登录墙，登录后 1.8.8 成 1/2、2.0.3 成 4/4；小红书 1.8.8 因站点改版全部失败，2.0.3 成 2/4；贴吧两版都成；Reddit 搜索在这台机器的网络上被拦。打印的列与本插件的映射一致，但结果没有保存、没有经过本插件解析，所以仍标 `contract-only`。`searchPage` 的各状态在隔离的真实宿主（`0.2.2-rc.4`）里与同批的 dsh-browser 一起跑过本机夹具页；`save-login.mjs` 的浏览器登录部分没有跑。

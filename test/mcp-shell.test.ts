@@ -256,9 +256,10 @@ test('loadBrowser: off, missing module, module without the factory, and a workin
 
 // ── paths ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('paths: ~/.claude-web by default, CLAUDE_WEB_HOME overrides, ~ expands', () => {
-  assert.equal(resolvePaths({}, '/h').home, '/h/.claude-web')
-  assert.equal(resolvePaths({}, '/h').dbPath, '/h/.claude-web/web/store.db')
+test('paths: ~/.dsh-web by default, CLAUDE_WEB_HOME (legacy alias) overrides, ~ expands', () => {
+  const none = (): boolean => false
+  assert.equal(resolvePaths({}, '/h', none).home, '/h/.dsh-web')
+  assert.equal(resolvePaths({}, '/h', none).dbPath, '/h/.dsh-web/web/store.db')
   assert.equal(resolvePaths({ CLAUDE_WEB_HOME: '~/x' }, '/h').home, '/h/x')
   assert.equal(resolvePaths({ CLAUDE_WEB_HOME: '/abs' }, '/h').browserDir, '/abs/browser')
 })

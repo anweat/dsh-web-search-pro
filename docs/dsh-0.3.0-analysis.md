@@ -89,7 +89,7 @@ Office 工具改名为 `document_*`；`apply_patch` 默认开启；移除 Python
 2. `dsh-tools` 0.3.0 多了 peer `@deepseek-ai/dsh-error`，已经加进开发依赖。
 3. `dsh-credentials` 0.3.0 没有声明 `engines`，所以本机 Node 24.21 不会被拒绝；其他 0.3.0 包如果声明了 Node ≥24.22.3，pnpm 只会给警告。
 
-**后续（2026-12-13）：** `feat/mcp-server` 已合并进 master（合并而不是 rebase，冲突只有 `CHANGELOG.md` 和 `pnpm-lock.yaml`），DSH 包统一为 `0.3.0-rc.1`，`pnpm verify` 与 stdio 实测通过，见 [MCP 服务器](guide/mcp-server.md)。浏览器入口仍依赖 dsh-browser 未发布的 `feat/mcp-server` 分支。
+**后续（2026-12-13）：** `feat/mcp-server` 已合并进 master（合并而不是 rebase，冲突只有 `CHANGELOG.md` 和 `pnpm-lock.yaml`），DSH 包统一为 `0.3.0-rc.1`，`pnpm verify` 与 stdio 实测通过；同时改成对任何 MCP 客户端通用（`DSH_WEB_*` 命名、写操作默认要经 elicitation 确认），见 [MCP 服务器](guide/mcp-server.md)。注意 dsh 0.3.0 的 MCP 客户端不支持 elicitation，经 dsh 连接器接入时写操作默认被拒绝。浏览器入口仍依赖 dsh-browser 未发布的 `feat/mcp-server` 分支。
 
 MCP 读 DSH 凭据存储的方式（读 `~/.dsh` 的凭据文件）没有受 0.3.0 影响：0.3.0 的 `dsh-home-paths` 仍用 `DSH_HOME`，凭据文件格式也没有出现在破坏性变更里。不过这一点没有实测。
 

@@ -16,7 +16,7 @@
  *   `process.env` (so child processes such as the browser do not inherit them), never logged. Diagnostics name
  *   variables and sources only; a YAML parse error is reported by its name, because the parser quotes source lines.
  *
- * `CLAUDE_WEB_DSH_CREDENTIALS=off` turns the reading off. This is the one exception to "the MCP server does not touch
+ * `DSH_WEB_DSH_CREDENTIALS=off` (legacy alias `CLAUDE_WEB_DSH_CREDENTIALS`) turns the reading off. This is the one exception to "the MCP server does not touch
  * the dsh home": it opens these two files read-only and nothing else there; the data directory guard (paths.ts) stays.
  * @module web-search-pro/mcp/dsh-credentials
  */
@@ -27,8 +27,9 @@ import path from 'node:path'
 import { load as yamlLoad } from 'js-yaml'
 import { KEYED_SOURCE_ENVS } from '../providers/keyed-meta.ts'
 import { expandHome } from './paths.ts'
+import { webEnv } from './env.ts'
 
-export const DSH_CREDENTIALS_SWITCH = 'CLAUDE_WEB_DSH_CREDENTIALS'
+export const DSH_CREDENTIALS_SWITCH = 'DSH_WEB_DSH_CREDENTIALS'
 export const DEEPSEEK_KEY_NAME = 'DEEPSEEK_API_KEY'
 const CREDENTIALS_FILE = '.credentials.yaml'
 const ENV_FILE = '.env'
@@ -136,8 +137,9 @@ export function loadDshCredentials(options: LoadOptions = {}): DshCredentials {
   for (const name of names) sources[name] = env[name] ? 'env' : 'none'
 
   const wanted = names.filter(name => !env[name])
-  if (String(env[DSH_CREDENTIALS_SWITCH] ?? '').trim().toLowerCase() === 'off') {
-    notes.push(`dsh credentials: not read (${DSH_CREDENTIALS_SWITCH}=off)`)
+  const off = webEnv(env, 'DSH_CREDENTIALS')
+  if ((off.value ?? '').toLowerCase() === 'off') {
+    notes.push(`dsh credentials: not read (${off.name}=off)`)
     return { values, sources, notes }
   }
   if (wanted.length === 0) return { values, sources, notes }

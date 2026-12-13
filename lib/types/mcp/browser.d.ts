@@ -5,10 +5,16 @@
  * browser-only capabilities (read.snapshot, login platforms, rendering) report themselves unavailable.
  *
  * Where it comes from, first match wins:
- * - `CLAUDE_WEB_BROWSER=off`: not loaded.
- * - `CLAUDE_WEB_BROWSER_MODULE`: a local path to dsh-browser's standalone entry (`src/standalone.ts` of a checkout,
+ * - `DSH_WEB_BROWSER=off`: not loaded.
+ * - `DSH_WEB_BROWSER_MODULE`: a local path to dsh-browser's standalone entry (`src/standalone.ts` of a checkout,
  *   or `lib/standalone.js` of a build) — the way to use the `feat/mcp-server` branch before it is published.
  * - the package export `@anweat/dsh-browser/standalone`, when an installed version has it.
+ *
+ * (Each `DSH_WEB_*` name also answers to its legacy `CLAUDE_WEB_*` alias, see env.ts.)
+ *
+ * Calls the dsh approval rules would ask about are allowed (`ask: allow`) only when the approval mode trusts the
+ * client's own per-tool prompt (`DSH_WEB_APPROVAL=client`); in every other mode they are refused, because the
+ * standalone entry cannot ask per call. `DSH_WEB_BROWSER_ASK` (`allow` / `deny`) overrides that.
  * @module web-search-pro/mcp/browser
  */
 import type { BrowserService } from '../browser-service.ts';
@@ -47,6 +53,8 @@ export interface BrowserLoadOptions {
     env?: NodeJS.ProcessEnv;
     dataDir: string;
     config?: Record<string, unknown>;
+    /** Default for the browser's ask mode when DSH_WEB_BROWSER_ASK is not set (see approval.ts). Default `allow`. */
+    defaultAsk?: 'allow' | 'deny';
     /** Module importer (tests). */
     importer?: (specifier: string) => Promise<unknown>;
 }

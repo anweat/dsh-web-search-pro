@@ -22,14 +22,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 test('MCP smoke: stdio server answers web_search from anonymous sources', { skip: !live && 'set WSP_LIVE_MCP=1 (pnpm run test:mcp-smoke)', timeout: 240_000 }, async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wsp-mcp-smoke-'))
-  const webHome = path.join(home, '.claude-web')
+  const webHome = path.join(home, '.dsh-web')
   fs.mkdirSync(webHome, { recursive: true })
   if (process.env.WSP_SMOKE_FAKE_IP !== '0') fs.writeFileSync(path.join(webHome, 'config.json'), JSON.stringify({ search: { allowProxyFakeIp: true } }))
   const stderr: string[] = []
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [path.join(root, 'bin', 'dsh-web-mcp.mjs')],
-    env: { PATH: process.env.WSP_REAL_PATH ?? process.env.PATH ?? '', HOME: home, CLAUDE_WEB_HOME: webHome, CLAUDE_WEB_BROWSER: 'off' },
+    env: { PATH: process.env.WSP_REAL_PATH ?? process.env.PATH ?? '', HOME: home, DSH_WEB_HOME: webHome, DSH_WEB_BROWSER: 'off' },
     stderr: 'pipe',
   })
   transport.stderr?.on('data', chunk => stderr.push(String(chunk)))
@@ -54,7 +54,7 @@ test('MCP smoke: stdio server answers web_search from anonymous sources', { skip
     assert.equal(pack.isError, false, packText)
     assert.match(packText, /^Evidence pack /)
 
-    assert.ok(fs.existsSync(path.join(webHome, 'web', 'store.db')), 'store under CLAUDE_WEB_HOME')
+    assert.ok(fs.existsSync(path.join(webHome, 'web', 'store.db')), 'store under DSH_WEB_HOME')
     assert.equal(fs.existsSync(path.join(home, '.dsh')), false, 'nothing under ~/.dsh')
   } finally {
     await client.close()

@@ -16,13 +16,15 @@
  * Differences from the dsh plugin, all deliberate:
  * - no credentials service: keys come from the process environment under the plugin's own variable names;
  * - no Host search seam: the `seam` source is always disabled (DeepSeek's API source works as before);
- * - no per-action approval hook: the read/write split by tool name lets Claude Code's permission rules do that job.
+ * - no dsh approval prompt: write actions are split off into `web_admin`, which checks with an {@link Approver}
+ *   (approval.ts: MCP elicitation by default, the client's own per-tool prompt only when configured) before running.
  * @module web-search-pro/mcp/host
  */
 import { type ResolvedConfig } from '../config.ts';
 import type { ShimCredentials } from './dsh-credentials.ts';
 import { type JsonSchemaObject } from './schema.ts';
 import type { LoadedBrowser } from './browser.ts';
+import type { Approver } from './approval.ts';
 /** The source that only exists inside dsh (the Host's own DeepSeek search). */
 export declare const SEAM_SOURCE = "seam";
 /** Config keys that hold a secret literal: ignored here, keys come from the environment only. */
@@ -60,6 +62,12 @@ export interface WebHostOptions {
     browserReason?: string;
     /** Read-only view of source keys loaded from the dsh credential store (dsh-credentials.ts). */
     credentials?: ShimCredentials;
+    /** Checked before every web_admin action. Without one, web_admin runs (tests and embedders that gate elsewhere). */
+    approve?: Approver;
+    /** Offer web_admin at all (false in the read-only approval mode). Default true. */
+    admin?: boolean;
+    /** One line on how writes are approved, for web_index. */
+    approvalNote?: () => string;
     log?: (line: string) => void;
 }
 export interface WebHost {

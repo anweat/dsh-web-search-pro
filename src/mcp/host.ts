@@ -16,7 +16,8 @@
  * Differences from the dsh plugin, all deliberate:
  * - no credentials service: keys come from the process environment under the plugin's own variable names;
  * - no Host search seam: the `seam` source is always disabled (DeepSeek's API source works as before);
- * - no per-action approval hook: the read/write split by tool name lets Claude Code's permission rules do that job.
+ * - no dsh approval prompt: write actions are split off into `web_admin`, which checks with an {@link Approver}
+ *   (approval.ts: MCP elicitation by default, the client's own per-tool prompt only when configured) before running.
  * @module web-search-pro/mcp/host
  */
 
@@ -43,6 +44,7 @@ import type { ShimCredentials } from './dsh-credentials.ts'
 import { adminActions, isReadOnlyAction, readOnlyActions } from './access.ts'
 import { toJsonSchema, type JsonSchemaObject } from './schema.ts'
 import type { LoadedBrowser } from './browser.ts'
+import type { Approver } from './approval.ts'
 
 /** The source that only exists inside dsh (the Host's own DeepSeek search). */
 export const SEAM_SOURCE = 'seam'
@@ -74,6 +76,12 @@ export interface WebHostOptions {
   browserReason?: string
   /** Read-only view of source keys loaded from the dsh credential store (dsh-credentials.ts). */
   credentials?: ShimCredentials
+  /** Checked before every web_admin action. Without one, web_admin runs (tests and embedders that gate elsewhere). */
+  approve?: Approver
+  /** Offer web_admin at all (false in the read-only approval mode). Default true. */
+  admin?: boolean
+  /** One line on how writes are approved, for web_index. */
+  approvalNote?: () => string
   log?: (line: string) => void
 }
 
@@ -175,7 +183,8 @@ export function createWebHost(options: WebHostOptions): WebHost {
   const routing = (): string => [
     '',
     'MCP routing: search.run is also the tool web_search, read.fetch is web_fetch. web_call runs read-only actions only: ' + readList.join(', ') + '.',
-    'Write actions run through web_admin (the user is asked): ' + adminList.join(', ') + '.',
+    (options.admin === false ? 'Write actions are not available on this server (read-only): ' : 'Write actions run through web_admin, each after the user\'s approval: ') + adminList.join(', ') + '.',
+    ...options.approvalNote ? [options.approvalNote()] : [],
     'The seam source (dsh\'s built-in search) does not exist here; keys come from environment variables only.',
     browserNote(),
   ].join('\n')
@@ -222,24 +231,29 @@ export function createWebHost(options: WebHostOptions): WebHost {
       async handler(args, extra) {
         const a = argsOf(args)
         const action = typeof a.action === 'string' ? a.action : ''
-        if (findAction(action) && !isReadOnlyAction(action)) return refuse(action, `${action} changes stored state or the machine; web_call runs read-only actions only`, `Call web_admin({action:"${action}", args}) instead; the user is asked to approve it.`)
+        if (findAction(action) && !isReadOnlyAction(action)) return refuse(action, `${action} changes stored state or the machine; web_call runs read-only actions only`, options.admin === false ? 'This server is read-only; tell the user.' : `Call web_admin({action:"${action}", args}) instead; the user is asked to approve it.`)
         return run(action, argsOf(a.args), extra?.signal)
       },
     },
     {
       name: 'web_admin',
       side: 'write',
-      description: 'Run one web action that WRITES or installs: sources.install, rules.upsert|remove|import, history.delete, cache.clear, platforms.create|update|note|direction|entry|rate|login|revert|remove, config.set_order|set_confidence|upsert_cli|remove_cli|reset. Read-only actions go to web_call.',
+      description: 'Run one web action that WRITES or installs: sources.install, rules.upsert|remove|import, history.delete, cache.clear, platforms.create|update|note|direction|entry|rate|login|revert|remove, config.set_order|set_confidence|upsert_cli|remove_cli|reset. Each call needs the user\'s approval (asked through the client, or refused when it cannot be asked: then tell the user, do not retry). Read-only actions go to web_call.',
       inputSchema: CALL_INPUT,
       annotations: { title: 'Run a web action that changes state', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       async handler(args, extra) {
         const a = argsOf(args)
         const action = typeof a.action === 'string' ? a.action : ''
         if (findAction(action) && isReadOnlyAction(action)) return refuse(action, `${action} is read-only; web_admin runs write actions only`, `Call web_call({action:"${action}", args}) instead.`)
+        if (findAction(action) && options.approve) {
+          const verdict = await options.approve(action, argsOf(a.args), extra?.signal)
+          if (!verdict.ok) return refuse(action, verdict.message, verdict.hint)
+        }
         return run(action, argsOf(a.args), extra?.signal)
       },
     },
   ]
+  if (options.admin === false) tools.splice(tools.findIndex(tool => tool.name === 'web_admin'), 1)
 
   if (loaded) {
     for (const tool of loaded.tools) {

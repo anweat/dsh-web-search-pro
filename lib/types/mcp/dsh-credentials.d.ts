@@ -16,11 +16,11 @@
  *   `process.env` (so child processes such as the browser do not inherit them), never logged. Diagnostics name
  *   variables and sources only; a YAML parse error is reported by its name, because the parser quotes source lines.
  *
- * `CLAUDE_WEB_DSH_CREDENTIALS=off` turns the reading off. This is the one exception to "the MCP server does not touch
+ * `DSH_WEB_DSH_CREDENTIALS=off` (legacy alias `CLAUDE_WEB_DSH_CREDENTIALS`) turns the reading off. This is the one exception to "the MCP server does not touch
  * the dsh home": it opens these two files read-only and nothing else there; the data directory guard (paths.ts) stays.
  * @module web-search-pro/mcp/dsh-credentials
  */
-export declare const DSH_CREDENTIALS_SWITCH = "CLAUDE_WEB_DSH_CREDENTIALS";
+export declare const DSH_CREDENTIALS_SWITCH = "DSH_WEB_DSH_CREDENTIALS";
 export declare const DEEPSEEK_KEY_NAME = "DEEPSEEK_API_KEY";
 /** The variable names this server may take from dsh: the plugin's mapping plus renames in its own config. */
 export declare function pluginSecretNames(config?: Record<string, unknown>): string[];

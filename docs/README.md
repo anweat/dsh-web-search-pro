@@ -11,7 +11,7 @@
 | [search-and-evidence.md](./guide/search-and-evidence.md) | 适用情形、平台来源、证据包模式（相关度门、有界第二轮） |
 | [evidence-scoring.md](./guide/evidence-scoring.md) | Jev 提示词（rubric）、评分模型 provider 与用量上限、覆盖判定 |
 | [web-provider.md](./guide/web-provider.md) | 让宿主内置 `web_search` / `web_fetch` 经过本插件（`ctx.web` provider） |
-| [mcp-server.md](./guide/mcp-server.md) | 独立 MCP 服务器 `dsh-web-mcp`（Claude Code 等 MCP 客户端用；工具拆分、数据目录、密钥） |
+| [mcp-server.md](./guide/mcp-server.md) | 独立 MCP 服务器 `dsh-web-mcp`（任何 MCP 客户端；Claude Code / Codex / Antigravity / dsh 连接器的接入、写操作审批、数据目录、密钥） |
 | [tools-and-actions.md](./guide/tools-and-actions.md) | `web_index` / `web_call`、全部动作、旧工具映射、审批与超时、输出预算 |
 | [config.md](./guide/config.md) | 配置的四层、全部顶层键与默认值、需要重启的设置、agent 覆盖层与 `config.*` |
 | [settings-panel.md](./guide/settings-panel.md) | 设置面板的分组与字段 |

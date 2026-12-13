@@ -16,6 +16,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { createWebHost, type McpTool, type WebHost } from './host.ts'
 import { loadBrowser } from './browser.ts'
 import { assertOutsideDsh, dshHomes, resolvePaths, type McpPaths } from './paths.ts'
+import { approvalSetting, browserAskFor, CONFIRM_SCHEMA, createApprover, describeApproval, type Elicitor } from './approval.ts'
 import { credentialsService, describeKeySources, loadDshCredentials, pluginSecretNames } from './dsh-credentials.ts'
 
 export const SERVER_NAME = 'dsh-web-mcp'
@@ -52,7 +53,7 @@ export async function setupServer(options: SetupOptions = {}): Promise<ServerSet
   const log = options.log ?? ((line: string) => process.stderr.write(line + '\n'))
   const forbidden = dshHomes(env)
   const paths = resolvePaths(env)
-  assertOutsideDsh('CLAUDE_WEB_HOME', paths.home, forbidden)
+  assertOutsideDsh('DSH_WEB_HOME', paths.home, forbidden)
   const fileConfig = readConfigFile(paths.configFile)
   const searchConfig = { ...fileConfig.search }
   for (const key of ['dbPath']) {
@@ -67,24 +68,44 @@ export async function setupServer(options: SetupOptions = {}): Promise<ServerSet
     if (typeof value === 'string') assertOutsideDsh(`config.search.playwright.${key}`, value, forbidden)
   }
 
+  const approval = approvalSetting(env)
+
   let browser
   let browserReason: string | undefined
   if (options.noBrowser) browserReason = 'not loaded (test)'
   else {
-    const load = await loadBrowser({ env, dataDir: paths.browserDir, config: browserConfig })
+    const load = await loadBrowser({ env, dataDir: paths.browserDir, config: browserConfig, defaultAsk: browserAskFor(approval.mode) })
     if (load.ok) { browser = load.browser; log(`browser: loaded from ${load.source}`) } else { browserReason = load.reason; log(`browser: unavailable (${load.reason})`) }
   }
 
   // Source keys the user stored in dsh, read once into memory (never logged, never put into process.env); the
-  // environment wins, CLAUDE_WEB_DSH_CREDENTIALS=off skips it. See dsh-credentials.ts.
+  // environment wins, DSH_WEB_DSH_CREDENTIALS=off skips it. See dsh-credentials.ts.
   const dshKeys = loadDshCredentials({ env, names: pluginSecretNames(searchConfig) })
   for (const line of describeKeySources(dshKeys)) log(line)
   const credentials = dshKeys.values.size ? credentialsService(dshKeys.values) : undefined
 
-  const host = createWebHost({ dbPath: paths.dbPath, config: searchConfig, ...browser ? { browser } : {}, ...browserReason ? { browserReason } : {}, ...credentials ? { credentials } : {}, log })
+  // The server exists before the host so web_admin's approver can reach the client; tools are registered below.
+  const server = new Server({ name: SERVER_NAME, version: options.version ?? '0.0.0' }, { capabilities: { tools: {} } })
+  const elicitation = (): boolean => Boolean(server.getClientCapabilities()?.elicitation?.form)
+  const elicitor: Elicitor = {
+    supported: elicitation,
+    async confirm(message, signal) {
+      const result = await server.elicitInput({ mode: 'form', message, requestedSchema: CONFIRM_SCHEMA as never }, signal ? { signal } : undefined)
+      if (result.action === 'accept') return result.content?.approve === true ? 'approved' : 'declined'
+      return result.action === 'decline' ? 'declined' : 'cancelled'
+    },
+  }
+  log(describeApproval(approval, undefined))
+  server.oninitialized = () => { if (approval.mode === 'auto' || approval.mode === 'elicit') log(describeApproval(approval, elicitation())) }
+
+  const host = createWebHost({
+    dbPath: paths.dbPath, config: searchConfig, ...browser ? { browser } : {}, ...browserReason ? { browserReason } : {}, ...credentials ? { credentials } : {}, log,
+    approve: createApprover(approval.mode, elicitor),
+    admin: approval.mode !== 'readonly',
+    approvalNote: () => describeApproval(approval, server.getClientCapabilities() ? elicitation() : undefined).replace(/^approval: /, 'Approval mode: '),
+  })
   if (host.ignoredSecrets.length) log(`config: secret literals ignored (set the environment variables instead): ${host.ignoredSecrets.join(', ')}`)
 
-  const server = new Server({ name: SERVER_NAME, version: options.version ?? '0.0.0' }, { capabilities: { tools: {} } })
   registerHandlers(server, host.tools)
   return {
     server, host, paths,
