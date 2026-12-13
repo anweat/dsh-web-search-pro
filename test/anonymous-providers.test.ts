@@ -16,6 +16,7 @@ import { stackExchangeEngine, stackExchangeUrl, parseStackExchange, stackExchang
 import { openAlexEngine, openAlexUrl, parseOpenAlex, reconstructAbstract, openAlexBlock, openAlexAdapter } from '../src/providers/openalex.ts'
 import { semanticScholarEngine, semanticScholarUrl, parseSemanticScholar, semanticScholarAdapter } from '../src/providers/semanticscholar.ts'
 import { anySearchEngine, anySearchBody, parseAnySearch, anySearchBlock, anySearchAdapter, ANYSEARCH_URL } from '../src/providers/anysearch.ts'
+import { youComEngine, parseYouCom, youComAdapter, YOU_KEYLESS_URL, YOU_KEYED_URL, YOU_USER_AGENT, YOU_KEYLESS_MAX_COUNT, YOUCOM_KEY_ENV } from '../src/providers/youcom.ts'
 import { searxngEngine, searxngBase, searxngUrl, parseSearxng, searxngAdapter } from '../src/providers/searxng.ts'
 import { KEYED_SOURCE_IDS } from '../src/providers/keyed.ts'
 import { compileSince } from '../src/pipeline/compile.ts'
@@ -326,6 +327,66 @@ test('anysearch: a 402 with generated credentials becomes quota_exhausted and th
 
 // ── SearXNG ─────────────────────────────────────────────────────────────────
 
+
+test('you: live fixture mapping, keyless GET (no X-API-Key), User-Agent, count capped at 50', async () => {
+  const sources = parseYouCom(fixture('youcom-search.json'), 5)
+  assert.equal(sources.length, 2)
+  assert.equal(sources[0]!.url, 'https://openai.com/')
+  assert.equal(sources[0]!.title, 'OpenAI | Research & Deployment')
+  assert.ok(sources[0]!.snippet && sources[0]!.snippet.length > 0, 'snippet from description or snippets')
+  assert.equal(sources[1]!.url, 'https://en.wikipedia.org/wiki/OpenAI')
+
+  const { engine, calls, usage } = harness(youComEngine, () => reply(200, fixture('youcom-search.json')))
+  const out = await engine.search('OpenAI', 99)
+  assert.equal(out.sources.length, 2)
+  assert.equal(calls.length, 1)
+  const url = new URL(calls[0]!.url)
+  assert.equal(url.origin + url.pathname, YOU_KEYLESS_URL)
+  assert.equal(url.searchParams.get('query'), 'OpenAI')
+  assert.equal(url.searchParams.get('count'), String(YOU_KEYLESS_MAX_COUNT))
+  assert.equal(calls[0]!.init.method ?? 'GET', 'GET')
+  assert.equal(calls[0]!.headers['x-api-key'], undefined)
+  assert.equal(calls[0]!.headers['authorization'], undefined)
+  assert.equal(calls[0]!.headers['user-agent'], YOU_USER_AGENT)
+  assert.match(YOU_USER_AGENT, /youdotcom-integration\/anweat-dsh-web-search-pro/)
+  assert.deepEqual(usage.map((e: any) => e.provider), ['you'])
+})
+
+test('you: keyed POST uses ydc-index.io, X-API-Key, and parses a flat results list', async () => {
+  const sources = parseYouCom(fixture('youcom-search-keyed.json'), 5)
+  assert.deepEqual(sources.map(s => s.url), ['https://you.com/docs', 'https://github.com/anweat/dsh-web-search-pro'])
+  assert.equal(sources[0]!.title, 'You.com Docs')
+  assert.match(sources[0]!.snippet!, /You\.com API/)
+
+  const keyed = harness(youComEngine, () => reply(200, fixture('youcom-search-keyed.json')), { youcomApiKey: 'ydc-test-key' })
+  const out = await keyed.engine.search('DeepSeek Harness', 3)
+  assert.equal(out.sources.length, 2)
+  assert.equal(keyed.calls[0]!.url, YOU_KEYED_URL)
+  assert.equal(keyed.calls[0]!.init.method, 'POST')
+  assert.equal(keyed.calls[0]!.headers['x-api-key'], 'ydc-test-key')
+  assert.deepEqual(keyed.calls[0]!.body, { query: 'DeepSeek Harness', count: 3 })
+  assert.equal(keyed.calls[0]!.headers['user-agent'], YOU_USER_AGENT)
+})
+
+test('you: empty results are ENGINE_EMPTY; keyless 402/429 point at YDC_API_KEY; a keyed 401 is ENGINE_AUTH', async () => {
+  const empty = await fails(harness(youComEngine, () => reply(200, { results: { web: [] } })).engine.search('q', 3))
+  assert.equal(empty.code, 'ENGINE_EMPTY')
+
+  const quota = await fails(harness(youComEngine, () => reply(402, { errors: [{ title: 'Payment Required' }] })).engine.search('q', 3))
+  assert.equal(quota.code, 'ENGINE_QUOTA')
+  assert.equal(quota.retryable, false)
+  assert.match(quota.message, new RegExp(YOUCOM_KEY_ENV))
+
+  const limited = await fails(harness(youComEngine, () => reply(429, { errors: [{ title: 'Rate limit exceeded' }] })).engine.search('q', 3))
+  assert.equal(limited.code, 'ENGINE_RATE_LIMIT')
+  assert.equal(limited.retryable, true)
+  assert.match(limited.message, new RegExp(YOUCOM_KEY_ENV))
+
+  const unauth = await fails(harness(youComEngine, () => reply(401, { message: 'Invalid API key' }), { youcomApiKey: 'bad' }).engine.search('q', 3))
+  assert.equal(unauth.code, 'ENGINE_AUTH')
+  assert.equal(unauth.retryable, false)
+})
+
 test('searxng: available only with searxngUrl; JSON request; a private self-hosted URL is allowed, credentials in the URL and redirects are not', async () => {
   const noUrl = harness(searxngEngine, () => reply(200, {}))
   assert.equal(noUrl.engine.available(), false)
@@ -368,7 +429,7 @@ test('searxng: available only with searxngUrl; JSON request; a private self-host
 
 const ALL: [string, (deps: EngineDeps) => Engine, Partial<EngineDeps>][] = [
   ['wikipedia', wikipediaEngine, {}], ['hackernews', hackerNewsEngine, {}], ['stackexchange', stackExchangeEngine, {}],
-  ['openalex', openAlexEngine, {}], ['semanticscholar', semanticScholarEngine, {}], ['anysearch', anySearchEngine, {}],
+  ['openalex', openAlexEngine, {}], ['semanticscholar', semanticScholarEngine, {}], ['anysearch', anySearchEngine, {}], ['you', youComEngine, {}],
 ]
 
 test('error mapping for every API source: auth is not retryable (no cooldown), 429 honours Retry-After, 5xx retryable, bad request not retryable', async () => {
@@ -443,11 +504,13 @@ test('descriptors: own source families, languages, profiles and priorities; supp
   assert.deepEqual(d('openalex').supportedFilters, ['time_window'])
   assert.deepEqual(d('hackernews').supportedFilters, ['time_window'])
   assert.deepEqual(d('anysearch').languages, ['*'], 'AnySearch is never promoted by language')
+  assert.deepEqual(d('you').languages, ['*'], 'You.com is never promoted by language')
   assert.deepEqual(d('searxng').languages, ['*'])
   assert.equal(d('wikipedia').verification?.live, true)
   assert.equal(d('semanticscholar').verification?.live, false, 'only a 429 was recorded live')
   assert.equal(d('searxng').verification?.live, false)
   assert.equal(d('anysearch').sourceFamily, undefined, 'unknown upstream index stays unknown')
+  assert.equal(d('you').sourceFamily, undefined, 'You.com is its own index, left unknown so it can corroborate the others')
 })
 
 test('S1 plans: the vertical sources serve academic / experience, never displace the web engines, and wikipedia / stackoverflow stay second-round supplements', () => {
@@ -464,7 +527,7 @@ test('S1 plans: the vertical sources serve academic / experience, never displace
   assert.deepEqual(code.providers.map(p => p.id), ['ddg', 'bing', 'github'])
   assert.ok(code.wanted.includes('stackexchange') && !code.providers.some(p => p.id === 'stackexchange'))
   for (const p of [academic, exp, code, plan(task('background of Raft', 'raft consensus', 'general')), plan(task('latest Go release', 'go release', 'news_fact'))]) {
-    assert.ok(!p.providers.some(x => ['anysearch', 'searxng'].includes(x.id)), 'the keyless / self-hosted web engines are not planned by default')
+    assert.ok(!p.providers.some(x => ['anysearch', 'searxng', 'you'].includes(x.id)), 'the keyless / self-hosted web engines are not planned by default')
   }
   const general = plan(task('background of Raft', 'raft consensus', 'general'))
   assert.equal(general.wanted.at(-1), 'wikipedia')
@@ -518,7 +581,7 @@ test('AND-matching sources (HN, Stack Exchange, Wikipedia) get a short keyword q
 })
 
 test('registered engines are created from the descriptors: every new adapter yields an engine whose id is its route id', () => {
-  for (const id of ['wikipedia', 'hackernews', 'stackexchange', 'openalex', 'semanticscholar', 'anysearch', 'searxng']) {
+  for (const id of ['wikipedia', 'hackernews', 'stackexchange', 'openalex', 'semanticscholar', 'anysearch', 'you', 'searxng']) {
     const adapter = defaultProviderRegistry.resolve(id)!
     const engine = adapter.create({ enableCli: false, opencliEnabled: false, agentReachEnabled: false, allowProxyFakeIp: false, skipSeam: false })
     assert.equal(engine.id, id)

@@ -1,0 +1,24 @@
+{
+  "_comment": "Synthetic keyed Search API envelope: a flat results[] (also accepted by the parser).",
+  "results": [
+    {
+      "url": "https://you.com/docs",
+      "title": "You.com Docs",
+      "description": "API reference for You.com search.",
+      "snippets": [
+        "Search the web with the You.com API."
+      ]
+    },
+    {
+      "url": "https://github.com/anweat/dsh-web-search-pro",
+      "title": "dsh-web-search-pro",
+      "snippets": [
+        "Enhanced web search plugin for DeepSeek Harness."
+      ]
+    },
+    {
+      "url": "not-a-url",
+      "title": "dropped: no scheme"
+    }
+  ]
+}

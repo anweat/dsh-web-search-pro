@@ -38,7 +38,7 @@ const DOCUMENT_VERSION = 1
 /** Names the plugin resolves besides the keyed sources (router.ts deps / cliEnv defaults). */
 const PLUGIN_SECRET_NAMES = [
   'EXA_API_KEY', 'JINA_API_KEY', 'BOCHA_SEARCH_API_KEY', 'BOCHA_JEV_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN',
-  'OPENALEX_API_KEY', 'SEMANTIC_SCHOLAR_API_KEY', 'ANYSEARCH_API_KEY', 'TWITTER_AUTH_TOKEN', 'TWITTER_CT0',
+  'OPENALEX_API_KEY', 'SEMANTIC_SCHOLAR_API_KEY', 'ANYSEARCH_API_KEY', 'YDC_API_KEY', 'TWITTER_AUTH_TOKEN', 'TWITTER_CT0',
 ]
 /** Config keys that rename a secret variable (config.ts `*Env`), plus `keyedSources.<id>.apiKeyEnv`. */
 const RENAME_KEYS = ['exaApiKeyEnv', 'jinaApiKeyEnv', 'bochaApiKeyEnv', 'githubTokenEnv', 'twitterAuthTokenEnv', 'twitterCt0Env']

@@ -15,7 +15,7 @@ const raw = (): any => JSON.parse(fs.readFileSync(CATALOG_URL, 'utf8'))
 /** The tier of every built-in provider (route id). `free-quota` rows cite the pricing page in the descriptor / catalog `cost` note. */
 const EXPECTED: Record<string, string> = {
   seam: 'anonymous', exa: 'anonymous', ddg: 'anonymous', bing: 'anonymous', github: 'anonymous', bilibili: 'anonymous', v2ex: 'anonymous', youtube: 'anonymous', arxiv: 'anonymous', pubmed: 'anonymous',
-  'github-issues': 'anonymous', rss: 'anonymous', wikipedia: 'anonymous', hackernews: 'anonymous', stackexchange: 'anonymous', openalex: 'anonymous', semanticscholar: 'anonymous', anysearch: 'anonymous', searxng: 'anonymous',
+  'github-issues': 'anonymous', rss: 'anonymous', wikipedia: 'anonymous', hackernews: 'anonymous', stackexchange: 'anonymous', openalex: 'anonymous', semanticscholar: 'anonymous', anysearch: 'anonymous', you: 'anonymous', searxng: 'anonymous',
   jina: 'free-quota', 'github-code': 'free-quota', tavily: 'free-quota', brave: 'free-quota', linkup: 'free-quota', serper: 'free-quota', 'baidu-qianfan': 'free-quota',
   xiaohongshu: 'free-quota', twitter: 'free-quota', reddit: 'free-quota', instagram: 'free-quota', facebook: 'free-quota', zhihu: 'free-quota', weibo: 'free-quota', douban: 'free-quota', tieba: 'free-quota', douyin: 'free-quota', kuaishou: 'free-quota',
   wechat: 'anonymous', omnireach: 'anonymous', tanso: 'paid',

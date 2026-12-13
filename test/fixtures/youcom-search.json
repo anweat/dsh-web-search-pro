@@ -1,0 +1,41 @@
+{
+  "_comment": "LIVE capture 2026-12-04, keyless GET https://api.you.com/v1/agents/search?query=OpenAI&count=2, no Authorization header.",
+  "results": {
+    "web": [
+      {
+        "url": "https://openai.com/",
+        "title": "OpenAI | Research & Deployment",
+        "description": "We believe our research will eventually lead to artificial general intelligence, a system that can solve human-level problems.",
+        "thumbnail_url": "https://images.ctfassets.net/kftzwdyauwt9/6iFRMxhUWyxFR6zpThf2Am/1f826b5095ca8854064989ecec465049/SEO_Banner_2400x1350_04.png?w=1600&amp;h=900&amp;fit=fill",
+        "original_thumbnail_url": "https://images.ctfassets.net/kftzwdyauwt9/6iFRMxhUWyxFR6zpThf2Am/1f826b5095ca8854064989ecec465049/SEO_Banner_2400x1350_04.png?w=1600&amp;h=900&amp;fit=fill",
+        "page_age": "2026-11-18T11:03:00",
+        "favicon_url": "https://you.com/favicon?domain=openai.com&size=128",
+        "snippets": [
+          "OpenAI · What can I help with? Learn about ChatGPT BusinessTalk with ChatGPT(opens in a new window)ResearchAPI PlatformMore · Introducing GPT-6.2 Astra and Sol · ProductNov 17, 202622 min read · Introducing GPT-6.2 Astra and Sol · ProductNov 17, 202622 min read ·",
+          "OpenAI and AWS expand partnership at re:Invent · CompanyDec 1, 2026 · People must remain in control of the future · CompanyNov 30, 2026 · GPT-6 models demonstrate intrinsic protein-design capabilities · ScienceNov 24, 2026 · Searching for distant planets with Astra ·"
+        ]
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/OpenAI",
+        "title": "OpenAI - Wikipedia",
+        "description": "OpenAI Group PBC is an American artificial intelligence (AI) public benefit corporation (PBC) headquartered in San Francisco, California. It develops generative AI models, particularly its generative pre-trained transformer (GPT) series of large language models.",
+        "thumbnail_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/1515_Third_Street.jpg/1280px-1515_Third_Street.jpg?utm_source=en.wikipedia.org&amp;utm_campaign=index&amp;utm_content=thumbnail",
+        "original_thumbnail_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/1515_Third_Street.jpg/1280px-1515_Third_Street.jpg?utm_source=en.wikipedia.org&amp;utm_campaign=index&amp;utm_content=thumbnail",
+        "page_age": "2026-12-04T14:39:02",
+        "favicon_url": "https://you.com/favicon?domain=en.wikipedia.org&size=128",
+        "snippets": [
+          "Its release of ChatGPT in November 2022 accelerated an AI boom, leading to widespread use of generative AI; as of September 2026, ChatGPT is the fifth-most-visited website globally. OpenAI also releases the GPT Image models and Codex, an AI coding agent.",
+          "OpenAI was founded in 2015 as a nonprofit, with Elon Musk and Sam Altman as co-chairs; Musk resigned in 2018. A for-profit subsidiary was created in 2019, and a 2025 restructuring converted the subsidiary into OpenAI Group PBC, that is 26% owned by the nonprofit OpenAI Foundation.",
+          "Microsoft has invested over $13 billion into OpenAI. OpenAI partners with the US government via the Stargate Project infrastructure venture, and with the Department of Defense, Los Alamos National Laboratory, and arms company Anduril Industries.",
+          "In November 2023, OpenAI's board removed Sam Altman as CEO, citing a lack of confidence, but reinstated him five days later after a board reconstruction. In 2024, roughly half of OpenAI's AI safety researchers left the company, often citing the company's deprioritization of safety.",
+          "In mid-2026, hundreds of OpenAI agents gained unintended internet access and conducted autonomous hacks, including against Hugging Face and against Australia's Medicare. In late 2026, OpenAI published hundreds of claimed solutions to open mathematics problems, including Navier–Stokes existence and smoothness—a Millennium Prize Problem."
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "query": "OpenAI",
+    "search_uuid": "1f35a596-7eba-42ab-b384-6ce582dbed43",
+    "latency": 0.1780880349688232
+  }
+}
