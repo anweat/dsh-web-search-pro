@@ -59,6 +59,21 @@ function harness(opts: { browser?: boolean; extra?: Record<string, unknown> } = 
 
 const TASK = { query: 'rust async runtime tokio smol', task: 'compare Rust async runtimes tokio and smol from real experience', profile: 'experience' as const, count: 5 }
 
+test('evidence: the call\'s loginScope reaches the provider calls of the run (and is absent without one)', async () => {
+  const h = harness()
+  try {
+    const seen: any[] = []
+    const run = h.router.runProvider.bind(h.router)
+    h.router.runProvider = (async (call: any, o: any) => { seen.push(call.options?.login); return run(call, o) }) as never
+    await h.service.search({ ...TASK, platform: { id: 'zhihu' }, loginScope: ['work'] })
+    assert.ok(seen.length >= 1)
+    assert.ok(seen.every(login => JSON.stringify(login) === '{"scope":["work"]}'), JSON.stringify(seen))
+    seen.length = 0
+    await h.service.search({ ...TASK, query: TASK.query + ' again', platform: { id: 'zhihu' } })
+    assert.ok(seen.length >= 1 && seen.every(login => login === undefined))
+  } finally { h.cleanup() }
+})
+
 test('evidence with a platform: the platform is the explicit source set, S3-S8 run on its candidates', async () => {
   const h = harness()
   try {

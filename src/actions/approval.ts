@@ -92,7 +92,7 @@ export function webPolicyDecision(actionName: string, args: unknown, mode: Autom
   // local-write
   if (mode === 'read-only') return { kind: 'deny', reason: `Web Search Pro mutations are disabled by automationMode=${mode}` }
   if (mode === 'autonomous' || mode === 'unrestricted') return { kind: 'allow' }
-  return { kind: 'ask', reason: `${label}: Modify Web Search Pro local state (cache, history or extraction rules)` }
+  return { kind: 'ask', reason: `${label}: Modify Web Search Pro local state (cache, history, extraction rules or own platform guides)` }
 }
 
 /**

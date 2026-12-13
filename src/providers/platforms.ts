@@ -13,6 +13,8 @@ import crypto from 'node:crypto'
 import {
   EngineError, customPlatformEngine, rssEngine, type Engine, type EngineDeps,
 } from '../engines.ts'
+import { describeFailure, type LoginSuggestion, type SearchPageOutcome } from '../engine-error.ts'
+import { attachSuggestions, mergeSuggestions, suggestionsOfError } from '../login-profile.ts'
 import { browserGap, type BrowserMethod } from '../browser-access.ts'
 import type { CustomPlatformSpec } from '../config.ts'
 import { chainReport, resolveChain } from '../cli/chain.ts'
@@ -22,31 +24,43 @@ import type { ProbeEnv, ProviderAdapter, ProviderDescriptor, Readiness, Requirem
 
 /** Chain `engines` into one provider: the first available leg that answers wins; empty and failing legs fall through in order. */
 export function chainEngine(id: string, label: string, chain: readonly Engine[]): Engine {
+  const fieldOf = (error: unknown, key: 'code' | 'outcome' | 'retryable'): unknown => (error as Record<string, unknown> | null)?.[key]
   return {
     id, label,
     available: () => chain.some(engine => engine.available()),
     async search(query, count, signal, options) {
       const errors: unknown[] = []
       const notes: string[] = []
+      // Login problems met by legs that failed; a later leg's answer or failure still carries them.
+      const met = (): LoginSuggestion[] => mergeSuggestions(...errors.map(suggestionsOfError))
       for (const engine of chain) {
         if (!engine.available()) { notes.push(engine.id + ': ' + (engine.unavailableReason?.() ?? 'unavailable')); continue }
         try {
           const outcome = await engine.search(query, count, signal, options)
           // The legs that were passed over are named with their reasons, so a fall-through is never silent.
           const passed = notes.length ? ['skipped backends: ' + notes.join('; ')] : []
-          return { ...outcome, via: outcome.via ?? engine.id, backend: outcome.backend ?? engine.backend ?? engine.id, ...passed.length || outcome.notes?.length ? { notes: [...passed, ...outcome.notes ?? []] } : {} }
+          const suggestions = mergeSuggestions(met(), outcome.loginSuggestions)
+          return { ...outcome, via: outcome.via ?? engine.id, backend: outcome.backend ?? engine.backend ?? engine.id, ...passed.length || outcome.notes?.length ? { notes: [...passed, ...outcome.notes ?? []] } : {}, ...suggestions.length ? { loginSuggestions: suggestions } : {} }
         } catch (error) {
           if (signal?.aborted) throw error
           errors.push(error)
-          notes.push(engine.id + ': ' + (error instanceof Error ? error.message : String(error)))
+          // A leg that could say what its page was (captcha, login wall, ...) is named with that outcome, so a skip is never just "failed".
+          const outcome = fieldOf(error, 'outcome')
+          // A message that already starts with the leg's own label (`opencli: ...`) is not prefixed a second time.
+          const prefix = engine.id + ': '
+          const text = describeFailure(error)
+          notes.push(engine.id + (typeof outcome === 'string' ? ' [' + outcome + ']' : '') + ': ' + (text.startsWith(prefix) ? text.slice(prefix.length) : text))
         }
       }
       if (!errors.length) throw new EngineError(label + ' unavailable' + (notes.length ? ': ' + notes.join('; ') : ''), 'ENGINE_UNAVAILABLE', false)
       // One backend failed and nothing else ran: its own error. Backends that were passed over before or after it are named too.
       if (errors.length === 1 && notes.length === 1) throw errors[0]
-      const code = (error: unknown): unknown => (error as { code?: unknown } | null)?.code
-      if (errors.every(error => code(error) === 'ENGINE_EMPTY')) throw new EngineError(notes.join('; '), 'ENGINE_EMPTY', false)
-      throw new EngineError(notes.join('; '), 'ENGINE_ERROR', errors.some(error => (error as { retryable?: unknown } | null)?.retryable !== false))
+      const code = (error: unknown): unknown => fieldOf(error, 'code')
+      const outcomes = new Set(errors.map(error => fieldOf(error, 'outcome')).filter((o): o is SearchPageOutcome => typeof o === 'string'))
+      const outcome = outcomes.size === 1 ? [...outcomes][0] : undefined
+      if (errors.every(error => code(error) === 'ENGINE_EMPTY')) throw attachSuggestions(new EngineError(notes.join('; '), 'ENGINE_EMPTY', false, undefined, outcome), met())
+      // A rejected login of any leg stays visible as ENGINE_AUTH (sources.status shows the credential as rejected); retryability is the OR of the legs: a captcha or a login wall (not retryable) adds nothing to it, so it never starts a cooldown by itself.
+      throw attachSuggestions(new EngineError(notes.join('; '), errors.some(error => code(error) === 'ENGINE_AUTH') ? 'ENGINE_AUTH' : 'ENGINE_ERROR', errors.some(error => fieldOf(error, 'retryable') !== false), undefined, outcome), met())
     }
   }
 }
@@ -111,6 +125,16 @@ function browserPlatform(id: string, label: string, over: Partial<ProviderDescri
     verification: { live: false, note: 'best-effort page selectors, need a login state; not verified live' },
     ...over,
   }))
+}
+
+/** A rendered-search-page platform whose first backend is the standalone OpenCLI (its command was run on 2026-11-25 by calling opencli directly; its rows were not parsed through this plugin: see opencli-sites.ts). */
+function opencliFirstBrowserPlatform(id: string, label: string, over: Partial<ProviderDescriptor>): ProviderAdapter {
+  return browserPlatform(id, label, {
+    requirements: [cliReq('opencli', 'first backend: standalone OpenCLI; it uses the login of your own Chrome through the OpenCLI Browser Bridge (the plugin never logs in)'), BROWSER_REQ],
+    costModel: { kind: 'free', note: 'uses your logged-in session' },
+    verification: { live: false, note: 'OpenCLI ' + id + ' search: the command was run by hand on 2026-11-25 (needs a login in your Chrome), its rows were not parsed through this plugin (contract-only); the rendered search page is best-effort selectors that need a login state; neither is verified live' },
+    ...over,
+  })
 }
 
 /** A platform served by standalone CLIs (and optionally dsh-browser legs): `legs` name the CLI requirements shown in the descriptor. */
@@ -182,10 +206,12 @@ export const platformAdapters: readonly ProviderAdapter[] = [
     costModel: { kind: 'free', note: 'uses your logged-in session' }, costTier: 'free-quota',
     verification: { live: true, note: 'OpenCLI zhihu search measured live on 2026-10-27 (needs a zhihu.com login in your own Chrome; no excerpt or time in its output); zhihu-cli is contract-only' },
   }),
-  browserPlatform('weibo', '微博', { resultKinds: ['social'], taskProfiles: ['experience', 'news_fact'], domains: ['weibo.com', 'weibo.cn'] }),
+  // weibo, tieba, douyin: the standalone OpenCLI first (your Chrome's login), then the rendered search page. douban is NOT in this
+  // group: `opencli douban search` only searches movies, books and music; kuaishou has no OpenCLI site.
+  opencliFirstBrowserPlatform('weibo', '微博', { resultKinds: ['social'], taskProfiles: ['experience', 'news_fact'], domains: ['weibo.com', 'weibo.cn'] }),
   browserPlatform('douban', '豆瓣', { taskProfiles: ['experience', 'compare'], domains: ['douban.com'] }),
-  browserPlatform('tieba', '百度贴吧', { domains: ['tieba.baidu.com'] }),
-  browserPlatform('douyin', '抖音', { resultKinds: ['video'], domains: ['douyin.com'] }),
+  opencliFirstBrowserPlatform('tieba', '百度贴吧', { domains: ['tieba.baidu.com'] }),
+  opencliFirstBrowserPlatform('douyin', '抖音', { resultKinds: ['video'], domains: ['douyin.com'] }),
   browserPlatform('kuaishou', '快手', { resultKinds: ['video'], domains: ['kuaishou.com'] }),
 
   // WeChat official accounts (dev-plan M12): OmniReach's wechat source (Sogou, no key, no login), then wx-search-cli.

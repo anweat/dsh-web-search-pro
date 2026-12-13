@@ -18,7 +18,8 @@
  * @module web-search-pro/pipeline/select
  */
 
-import { stripUiNoise } from './clean.ts'
+import { cleanExcerptText, type ExcerptSource } from './clean.ts'
+import { isPlainTextUrl } from './markup.ts'
 import { termsOf, weightedOverlap, type QueryPart } from './lexical.ts'
 import type { Gap, GapReason, Need, ScoredBlock } from './types.ts'
 
@@ -105,15 +106,15 @@ function cutSentence(text: string, max: number): string {
 }
 
 /**
- * Excerpt of a block text, built from the text with page-UI noise stripped: the
+ * Excerpt of a block text, built from the text with inline HTML (unless `source.plainText`) and page-UI noise stripped: the
  * whole text when it fits, else a window of consecutive sentences (<= `max`
  * characters) centred on the highest-scoring sentence (earliest on ties) and
  * grown towards the better-scoring neighbour (the following one on ties). An
  * over-long single sentence is cut at a clause boundary. `…` marks the side(s)
  * that were cut. Empty when the block is nothing but UI labels.
  */
-export function excerptOf(text: string, parts: readonly QueryPart[], max: number, anchorPart?: QueryPart): string {
-  const clean = stripUiNoise(text)
+export function excerptOf(text: string, parts: readonly QueryPart[], max: number, anchorPart?: QueryPart, source: ExcerptSource = {}): string {
+  const clean = cleanExcerptText(text, source)
   if (clean.length <= max) return clean
   const ranges = sentenceRanges(clean)
   const scores = ranges.map(r => weightedOverlap(parts, clean.slice(r.start, r.end)))
@@ -186,11 +187,12 @@ export function selectEvidence(task: TaskLike, blocks: readonly ScoredBlock[], o
   }
   for (const block of canonical.values()) {
     const windows = new Map<string, Entry>()
+    const source: ExcerptSource = { plainText: isPlainTextUrl(block.url) }
     for (const need of task.needs) {
       const g = block.grades.get(need.id)
       if (!g || g.grade < opt.minGrade) continue
       const parts: QueryPart[] = [{ text: need.text, weight: 1.6 }, { text: task.query, weight: 1 }]
-      const excerpt = excerptOf(block.block.text, parts, opt.maxExcerptChars, opt.anchorNeedFirst ? parts[0] : undefined)
+      const excerpt = excerptOf(block.block.text, parts, opt.maxExcerptChars, opt.anchorNeedFirst ? parts[0] : undefined, source)
       if (!excerpt) continue
       let entry = windows.get(excerpt)
       if (!entry) {

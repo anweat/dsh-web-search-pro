@@ -1,3 +1,5 @@
+import { describeFailure, type LoginSuggestion } from './engine-error.ts'
+
 export interface BackendProbe { available: boolean; reason?: string }
 /** Quality verdict for a successful run: ok, low-quality (usable but thin), or error. */
 export interface BackendRunResult { ok: boolean; lowQuality?: boolean; detail?: string }
@@ -5,7 +7,7 @@ export interface BackendRunResult { ok: boolean; lowQuality?: boolean; detail?: 
  * Per-engine attempt record so callers can report *why* the router fell back.
  * `skipped` = never ran: unknown, cooling down or failed its availability probe (not a runtime error).
  */
-export interface BackendAttempt { id: string; outcome: 'ok' | 'low-quality' | 'empty' | 'skipped' | 'error'; detail?: string }
+export interface BackendAttempt { id: string; outcome: 'ok' | 'low-quality' | 'empty' | 'skipped' | 'error'; detail?: string; /** Login problems this attempt met (a platform whose login profile was not usable). */ loginSuggestions?: LoginSuggestion[] }
 export interface Backend<I, O> { id: string; probe(): BackendProbe | Promise<BackendProbe>; run(input: I): Promise<O>; assess?(value: O): BackendRunResult }
 /**
  * Thrown when no backend produced a usable result. Carries the per-engine
@@ -123,16 +125,18 @@ export class BackendRegistry<I, O> {
       } catch (error) {
         // A cancelled caller is not an engine fault: never cool down, never fall through.
         if (signal?.aborted) throw error
-        const message = error instanceof Error ? error.message : String(error)
+        const message = describeFailure(error)
         errors.push(id + ': ' + message)
         if (isEmptyError(error)) {
           // The engine answered (with nothing): try the next one, keep this one hot.
           this.failures.delete(id)
-          attempts.push({ id, outcome: 'empty', detail: message })
+          const emptySuggestions = (error as { loginSuggestions?: LoginSuggestion[] } | null)?.loginSuggestions
+          attempts.push({ id, outcome: 'empty', detail: message, ...emptySuggestions?.length ? { loginSuggestions: emptySuggestions } : {} })
           continue
         }
         if (isCooldownWorthy(error)) this.failures.set(id, { message, until: Date.now() + (retryAfterMsOf(error) ?? this.options.cooldownMs ?? 30_000) })
-        attempts.push({ id, outcome: 'error', detail: message })
+        const loginSuggestions = (error as { loginSuggestions?: LoginSuggestion[] } | null)?.loginSuggestions
+        attempts.push({ id, outcome: 'error', detail: message, ...loginSuggestions?.length ? { loginSuggestions } : {} })
       }
     }
     if (fallback) return { id: fallback.id, value: fallback.value, attempts }

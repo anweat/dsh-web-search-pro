@@ -28,6 +28,8 @@
 
 旧版 `customPlatforms.*.cookie` 仍兼容，但会让 Cookie 明文进入配置；新配置应使用 dsh-browser 的命名 AuthProfile，状态文件不要提交到仓库。
 
+需要 agent 逐步学习、有自己的限速和登录规则的要登录站点（公司系统、自建服务），用[自有平台](./own-platforms.md)，不要用 `customPlatforms`。
+
 自定义平台随设置热更新：新增、修改、删除都会同步注册表；与已有 provider 同名的键不会覆盖内置来源，`sources.status` 的 `notes` 会列出被拒绝的键。登录态的准备方式见 [平台登录态](./platform-login.md#搜索页平台authprofile-与-browserbindings)。
 
 ## 按平台覆盖结果选择器

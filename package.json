@@ -7,6 +7,9 @@
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
+  "bin": {
+    "dsh-web-mcp": "bin/dsh-web-mcp.mjs"
+  },
   "exports": {
     ".": {
       "types": "./lib/types/index.d.ts",
@@ -30,7 +33,8 @@
     "README.en.md",
     "CHANGELOG.md",
     "scripts",
-    "LICENSE"
+    "LICENSE",
+    "bin"
   ],
   "engines": {
     "node": "^22.19 || >=24",
@@ -41,6 +45,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import ./test/isolate-path.mjs --test --experimental-transform-types test/*.test.ts",
     "test:live-cli": "WSP_LIVE_CLI=1 node --import ./test/isolate-path.mjs --test --experimental-transform-types test/cli-live.test.ts",
+    "test:mcp-smoke": "WSP_LIVE_MCP=1 node --import ./test/isolate-path.mjs --test --experimental-transform-types test/mcp-smoke.test.ts",
+    "mcp": "node bin/dsh-web-mcp.mjs",
     "test:client-bundle": "node scripts/check-client-bundle.mjs",
     "check:docs": "node scripts/check-docs-links.mjs",
     "verify": "pnpm run typecheck && pnpm run test:peers && pnpm run build && pnpm test && pnpm run test:client-bundle && pnpm run check:docs",
@@ -117,6 +123,7 @@
     }
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "cross-spawn": "7.0.6",
     "js-yaml": "^4.3.2",
     "node-html-parser": "^9.0.4"

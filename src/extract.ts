@@ -108,6 +108,24 @@ function rawText(node: any): string {
   return node.textContent ?? ''
 }
 
+/**
+ * Text of a link's subtree. Not `textContent`: node-html-parser keeps `<noscript>` (and `<script>`, `<style>`) bodies
+ * as raw text, so a lazy-loaded `<a><noscript><img ...></noscript></a>` would put `<img ...>` markup into the link text.
+ * Otherwise it matches `textContent`: skipped elements contribute nothing, code its flattened text (see {@link rawText}).
+ */
+function linkText(node: any, depth: number): string {
+  if (depth > 40 || !node) return ''
+  if (node.nodeType === 3) return node.textContent ?? ''
+  if (node.nodeType !== 1) return ''
+  const tag = (node.tagName ?? '').toUpperCase()
+  if (SKIP_TAGS.has(tag)) return ''
+  if (tag === 'PRE' || tag === 'CODE') return rawText(node)
+  let out = ''
+  const children = node.childNodes ?? []
+  for (let i = 0; i < children.length; i++) out += linkText(children[i], depth + 1)
+  return out
+}
+
 /** Convert one DOM element subtree to readable text. */
 function elementToText(node: any, depth: number): string {
   if (depth > 40) return ''
@@ -125,7 +143,7 @@ function elementToText(node: any, depth: number): string {
     return BT + rawText(node) + BT
   }
   if (tag === 'A') {
-    const text = rawText(node).trim()
+    const text = linkText(node, 0).replace(/\s+/g, ' ').trim()
     const href = node.getAttribute?.('href') ?? ''
     if (!text) return ''
     if (/^https?:\/\//i.test(href) && href.length < 300) return '[' + text + '](' + href + ')'

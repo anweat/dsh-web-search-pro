@@ -27,6 +27,7 @@ import type { ProviderState } from './provider.ts'
 import type { OverlayStore } from './overlay.ts'
 import type { PendingRestart } from './restart.ts'
 import { ACTIONS, findAction, flatToolName } from './actions/registry.ts'
+import { ownRuntimeOf } from './own/runtime.ts'
 import { renderIndex, type IndexEnvironment } from './actions/index-view.ts'
 import { renderEnvelope, runAction } from './actions/run.ts'
 import { DEFAULT_FETCH_CHARS } from './actions/format.ts'
@@ -123,7 +124,7 @@ export function registerTools(deps: ToolDeps): void {
     timeoutMs: 15_000,
     isConcurrencySafe: () => true,
     async execute(args: { group?: string; action?: string; query?: string }) {
-      const env: IndexEnvironment = { skillAvailable: deps.skillAvailable?.() ?? false, browserReady: browserState(getBrowser()).state === 'ready' }
+      const env: IndexEnvironment = { skillAvailable: deps.skillAvailable?.() ?? false, browserReady: browserState(getBrowser()).state === 'ready', ownPlatforms: ownRuntimeOf(store).platforms.indexLines() }
       return renderIndex(args, env)
     },
   } as never))

@@ -8,6 +8,10 @@
  *  - `overlay`: what the agent overlay holds (the settings an agent changed with `config.*`) and its newest audit entries;
  *  - `overlay.revoke`: drop overlay entries (one or several keys, or all), as the user: the card's "Revoke" and the second half of
  *    "Adopt" (the card writes the value into the profile first, then asks the plugin to drop the entry). Audited with actor `user`.
+ *  - `platforms.list` / `platforms.detail`: the own platforms (自有平台) as the card's group shows them;
+ *  - `platforms.setDirection`, `platforms.setRate`, `platforms.revert`, `platforms.remove`: the user's own edits from the card. They go
+ *    through the same store functions and checks as the `platforms.*` actions (but not through the agent approval: the user clicked), and
+ *    every version they store is noted `card: ...`. A refused edit comes back as `ok: false` with the message the action would give.
  * @module web-search-pro/rpc-types
  */
 
@@ -52,3 +56,47 @@ export interface TrialRequest {
 export type TrialResult =
   | { ok: true; stage: 'search'; probe: { version?: string; path?: string }; sources: { url: string; title?: string; snippet?: string; publishedAt?: string }[]; total: number; raw: string; elapsedMs: number }
   | { ok: false; stage: 'disabled' | 'validate' | 'probe' | 'search'; message: string; errors?: string[]; code?: string; hint?: string; raw?: string; elapsedMs?: number }
+
+// ── own platforms ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type PlatformLoginState = 'ready' | 'needs_login' | 'unverified' | 'unbound'
+export type DirectionPointKey = 'find' | 'paths' | 'login' | 'traffic'
+
+/** One line of the platform list. */
+export interface PlatformRow {
+  id: string
+  name: string
+  summary: string
+  loginState: PlatformLoginState
+  rateDecided: boolean
+  /** The user's four direction points are not all recorded: the platform is closed to reads and searches. */
+  awaitingDirection: boolean
+  /** Which of the four points are missing, in the order find, paths, login, traffic. */
+  missing: DirectionPointKey[]
+  entryCount: number
+  version: number
+  updatedAt: string
+}
+
+export interface PlatformRate { concurrency?: number; minGapMs?: number; perMinute?: number }
+
+/** A platform in full, as the card expands it. */
+export interface PlatformDetail extends PlatformRow {
+  domains: string[]
+  authProfile?: string
+  loginUrl?: string
+  /** The user's four answers; a point not recorded is an empty string. */
+  direction: Record<DirectionPointKey, string>
+  rate: PlatformRate
+  loginRules: { checkUrl?: string; loggedInMarker?: string; loggedOutMarker?: string }
+  /** The guide sections other than the direction points (paths, search, login, rate, notes, open), in order, empty ones included. */
+  sections: { id: string; title: string; text: string }[]
+  entries: { name: string; kind: 'html' | 'json'; url: string; item?: string; items?: string; title: string; link: string; text?: string }[]
+  rateLimit?: { at: string; status?: number; backoffMs: number; until: string; detail?: string }
+  /** Newest first. */
+  history: { version: number; at: string; note?: string }[]
+}
+
+export interface PlatformsList { platforms: PlatformRow[] }
+/** `platforms.remove`: whether there was a platform to remove, and the list as it is afterwards. */
+export interface PlatformsRemoved extends PlatformsList { removed: boolean }

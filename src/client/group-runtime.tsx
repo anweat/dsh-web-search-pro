@@ -13,7 +13,7 @@ import { JsonList, jsonFieldsOf } from './json-list.tsx'
 import { styles as css } from './styles.ts'
 import { Badge, Btn, Dialog, Group, Item, SubHead } from './ui-kit.tsx'
 
-const RUNTIME = ['enableCliBackends', 'opencliEnabled', 'agentReachEnabled', 'twitterAuthTokenEnv', 'twitterCt0Env', 'playwright', 'customPlatforms', 'platformRules', 'browserBindings'] as const
+const RUNTIME = ['enableCliBackends', 'opencliEnabled', 'opencliProfile', 'agentReachEnabled', 'twitterAuthTokenEnv', 'twitterCt0Env', 'playwright', 'customPlatforms', 'platformRules', 'browserBindings'] as const
 
 /** The two values twitter-cli needs: the controls of the dialog. */
 export function TwitterForm({ card }: { card: Card }) {
@@ -50,6 +50,7 @@ export function RuntimeGroup({ card }: { card: Card }) {
   return <Group id="runtime" title={t('groupRuntime')} summary={t('groupRuntimeSub')} badges={n ? <Badge tone="info">{fill(t('overriddenCount'), { n })}</Badge> : null}>
     <SwitchRow card={card} field="enableCliBackends" />
     <SwitchRow card={card} field="opencliEnabled" />
+    <TextRow card={card} field="opencliProfile" code />
     <SwitchRow card={card} field="agentReachEnabled" />
     <SubHead>{t('runtimeLoginTitle')}</SubHead>
     <TwitterItem card={card} />

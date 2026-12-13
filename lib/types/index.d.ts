@@ -429,6 +429,7 @@ declare const _default: {
         exaContentsTotalChars: import("@deepseek-ai/schemastery").default<number, number, "volatile-defined">;
         enableCliBackends: import("@deepseek-ai/schemastery").default<boolean, boolean, "volatile-defined">;
         opencliEnabled: import("@deepseek-ai/schemastery").default<boolean, boolean, "volatile-defined">;
+        opencliProfile: import("@deepseek-ai/schemastery").default<string, string, "volatile">;
         agentReachEnabled: import("@deepseek-ai/schemastery").default<boolean, boolean, "volatile-defined">;
         twitterAuthToken: import("@deepseek-ai/schemastery").default<string, string, "volatile">;
         twitterAuthTokenEnv: import("@deepseek-ai/schemastery").default<string, string, "volatile-defined">;
@@ -896,6 +897,7 @@ declare const _default: {
         exaContentsTotalChars: import("@deepseek-ai/schemastery").default<number, number, "volatile-defined">;
         enableCliBackends: import("@deepseek-ai/schemastery").default<boolean, boolean, "volatile-defined">;
         opencliEnabled: import("@deepseek-ai/schemastery").default<boolean, boolean, "volatile-defined">;
+        opencliProfile: import("@deepseek-ai/schemastery").default<string, string, "volatile">;
         agentReachEnabled: import("@deepseek-ai/schemastery").default<boolean, boolean, "volatile-defined">;
         twitterAuthToken: import("@deepseek-ai/schemastery").default<string, string, "volatile">;
         twitterAuthTokenEnv: import("@deepseek-ai/schemastery").default<string, string, "volatile-defined">;

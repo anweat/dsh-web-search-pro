@@ -18,6 +18,8 @@
 
 import crypto from 'node:crypto'
 import type { SourcePolicy } from '../config-enums.ts'
+import type { LoginSuggestion } from '../engine-error.ts'
+import { mergeSuggestions, suggestionsOfError } from '../login-profile.ts'
 import { mergeCandidates, provenanceOf, type ProviderOutput, type ProviderSource } from './candidates.ts'
 import { guaranteeSeats } from './confidence.ts'
 import { adaptivePreRankLimit, splitBlocks, preRankBlocks, type SplitOptions } from './blocks.ts'
@@ -29,13 +31,14 @@ import { routeIdOf, type ProviderDescriptor } from '../providers/registry.ts'
 import { capDiscussionGrades, RuleScorer, type ScoreJob, type ScoreOutcome, type ScoreUsage, type Scorer } from './score.ts'
 import { applyVerdicts, evidenceView, MAX_COVERAGE_QUESTIONS, verdictsOf, type CoverageStage, type CoverageVerdict, type JudgedCoverage } from './coverage.ts'
 import type { CoverageItem } from './judges/coverage.ts'
+import { isPlainTextUrl, stripMarkup } from './markup.ts'
 import { computeCoverage, selectEvidence, DEFAULT_SELECT_OPTIONS, type Coverage, type SelectionResult, type SelectOptions } from './select.ts'
 import type { Block, BlockGrade, Candidate, CoverageStats, EvidenceItem, EvidencePack, Need, PageBlock, ScoredBlock, TaskSpec } from './types.ts'
 
 // ── dependencies ────────────────────────────────────────────────────────────
 
 /** Per-call provider options of the caller (not of the query): the platform's feed URL and browser auth profile / rule pack. */
-export interface CallOptions { url?: string; browser?: { authProfile?: string; rulePack?: string } }
+export interface CallOptions { url?: string; browser?: { authProfile?: string; rulePack?: string }; login?: { scope?: string[] } }
 
 export interface ProviderCall {
   id: string
@@ -46,11 +49,11 @@ export interface ProviderCall {
 }
 
 export type ProviderOutcome =
-  | { state: 'ok'; sources: readonly ProviderSource[]; /** The backend of a platform chain that answered. */ backend?: string; /** The engine's own remarks (a query it had to cut, results it dropped); they reach the pack notes. */ notes?: readonly string[] }
+  | { state: 'ok'; sources: readonly ProviderSource[]; /** The backend of a platform chain that answered. */ backend?: string; /** The engine's own remarks (a query it had to cut, results it dropped); they reach the pack notes. */ notes?: readonly string[]; /** Login problems met on the way (a profile failed over); shown before the pack. */ loginSuggestions?: readonly LoginSuggestion[] }
   /** `detail` carries the provider's own explanation of an empty answer (e.g. a login hint), when it gave one. */
-  | { state: 'empty'; detail?: string }
+  | { state: 'empty'; detail?: string; loginSuggestions?: readonly LoginSuggestion[] }
   | { state: 'skipped'; reason: string }
-  | { state: 'error'; message: string }
+  | { state: 'error'; message: string; /** The login problems the platform met (shown before everything else). */ loginSuggestions?: readonly LoginSuggestion[] }
 
 /** A page as S5 needs it: text, plus ready-made blocks when the caller already split it. */
 export interface PageInput {
@@ -105,6 +108,8 @@ export interface PipelineOptions {
   perProviderCount?: number
   /** Options added to every call of a provider, by provider id (the platform's `url`, `authProfile`, `rulePack`). */
   providerOptions?: Readonly<Record<string, CallOptions>>
+  /** Options added to the calls of every provider (the call's `loginScope`); `providerOptions` of the provider win. */
+  commonOptions?: CallOptions
   /** Kept candidates whose pages are read (default `task.budget.fetchTopK`, else 4). */
   fetchTopK?: number
   fetchConcurrency?: number
@@ -194,6 +199,16 @@ export interface PipelineResult {
   evidenceBlocks: { evidenceId: string; url: string; blockId: string; heading?: string; text: string; hash: string; grade: number; scorer: string; rubric?: string; judge?: string }[]
   /** Shadow scorer output for later comparison (Jev mode `shadow`). */
   shadow?: { scorer: string; model: string; rubric?: string; judge?: string; rows: { needId: string; blockId: string; shadow: number; control: number }[] }
+  /** Login problems the providers of this run met (never stored with the pack). */
+  loginSuggestions?: LoginSuggestion[]
+}
+
+/** Every provider the run asked failed (errors, not empty answers). `failedIds` are the providers that did. */
+export class AllProvidersFailedError extends Error {
+  constructor(message: string, readonly failedIds: readonly string[], readonly loginSuggestions: readonly LoginSuggestion[] = []) {
+    super(message)
+    this.name = 'AllProvidersFailedError'
+  }
 }
 
 export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: PipelineOptions = {}): Promise<PipelineResult> {
@@ -226,6 +241,9 @@ export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: P
   // S2: one provider with one compiled query (and its broader fallbacks while the answer is empty). The provider call
   // counts as ONE query however many fallback variants it needs. `take` meters the queries of a follow-up round.
   const failures: string[] = []
+  const suggestions: LoginSuggestion[] = []
+  const meet = (list: readonly LoginSuggestion[]): void => { for (const s of mergeSuggestions(suggestions, list)) if (!suggestions.includes(s)) suggestions.push(s) }
+  const failedIds = new Set<string>()
   let cut = false
   let queries = 0
   const emptyDetails = new Map<string, string>()
@@ -236,14 +254,17 @@ export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: P
     for (const query of [compiled.query, ...compiled.fallbacks ?? []]) {
       let outcome: ProviderOutcome
       try {
-        const callOptions = { ...compiled.options, ...options.providerOptions?.[id] }
+        const callOptions = { ...compiled.options, ...options.commonOptions, ...options.providerOptions?.[id] }
         outcome = await search({ id, query, count: options.perProviderCount ?? 10, ...Object.keys(callOptions).length ? { options: callOptions } : {}, signal: stage })
       } catch (error) {
         if (options.signal?.aborted) throw error
         if (deadlineSignal.aborted) { cut = true; return undefined }
+        meet(suggestionsOfError(error))
         sink.push(id + ': ' + (error instanceof Error ? error.message : String(error)))
+        failedIds.add(id)
         return undefined
       }
+      if ('loginSuggestions' in outcome && outcome.loginSuggestions?.length) meet(outcome.loginSuggestions)
       if (outcome.state === 'ok') for (const n of outcome.notes ?? []) if (!notes.includes(n)) notes.push(n)
       if (outcome.state === 'ok' && outcome.sources.length) { emptyDetails.delete(id); return { providerId: id, query, sources: outcome.sources, ...outcome.backend ? { backend: outcome.backend } : {} } }
       if (outcome.state === 'empty' || outcome.state === 'ok') {
@@ -251,7 +272,7 @@ export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: P
         if (outcome.state === 'empty' && outcome.detail) emptyDetails.set(id, outcome.detail)
         continue // a broader fallback query may still answer
       }
-      if (outcome.state === 'error') sink.push(id + ': ' + outcome.message)
+      if (outcome.state === 'error') { sink.push(id + ': ' + outcome.message); failedIds.add(id) }
       else notes.push('provider ' + id + ' skipped: ' + outcome.reason)
       return undefined
     }
@@ -275,7 +296,7 @@ export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: P
   outputs.sort((a, b) => planned.indexOf(a.providerId) - planned.indexOf(b.providerId))
   if (failures.length) notes.push('provider failures: ' + failures.join('; '))
   for (const [id, detail] of emptyDetails) notes.push('provider ' + id + ' returned no results: ' + detail.slice(0, 300))
-  if (!outputs.length && failures.length && !cut && !deadlineSignal.aborted) throw new Error('all providers failed: ' + failures.join('; '))
+  if (!outputs.length && failures.length && !cut && !deadlineSignal.aborted) throw new AllProvidersFailedError('all providers failed: ' + failures.join('; '), [...failedIds], suggestions)
   if (cut) notes.push('deadline reached while searching')
 
   // S8 follow-up round (dev-plan M4): a query per gap need, compiled per provider, on providers not used yet first.
@@ -319,11 +340,12 @@ export async function runPipeline(task: TaskSpec, deps: PipelineDeps, options: P
     }
   }
 
-  return runEvidenceStages(task, outputs, deps, options, {
+  const staged = await runEvidenceStages(task, outputs, deps, options, {
     plan: { ...plan, providers: firstRound }, notes, partial: cut || deadlineSignal.aborted, signal: options.signal, stage, deadline: deadlineAt, now,
     verification: verificationOf(task, firstRound.map(p => p.compiled)), deadlineSignal,
     refine, queryCount: () => queries,
   })
+  return suggestions.length ? { ...staged, loginSuggestions: [...suggestions] } : staged
 }
 
 // ── S3–S8 ───────────────────────────────────────────────────────────────────
@@ -620,12 +642,14 @@ export async function runEvidenceStages(task: TaskSpec, outputs: readonly Provid
   for (const s of selection.selected) {
     const evidenceId = 'e_' + crypto.createHash('sha1').update(resultId + ':' + s.block.url + ':' + s.block.block.blockId + ':' + s.excerpt).digest('hex').slice(0, 10)
     const heading = s.block.block.heading
+    // A Markdown heading may carry inline HTML (`## <a id="x"></a>Title`); the pack shows each part of the path as plain text like the excerpt.
+    const shownHeading = heading && !isPlainTextUrl(s.block.url) ? heading.split(' > ').map(stripMarkup).filter(Boolean).join(' > ') : heading
     const scorer = scorerByBlock.get(s.block.block.blockId + '|' + s.block.url) ?? scorerUsed
     evidence.push({
       evidenceId, blockId: s.block.block.blockId, url: s.block.url,
       ...s.block.title ? { title: s.block.title } : {},
       excerpt: s.excerpt,
-      ...heading ? { heading } : {},
+      ...shownHeading ? { heading: shownHeading } : {},
       ...s.block.publishedAt ? { publishedAt: s.block.publishedAt } : {},
       needIds: s.needIds, grade: Number(s.grade.toFixed(2)), source: s.block.providers.join('+'),
       ...s.block.lowConfidence ? { lowConfidence: true as const } : {},

@@ -17,6 +17,7 @@
  * output at a time.
  * @module web-search-pro/pipeline/select
  */
+import { type ExcerptSource } from './clean.ts';
 import { type QueryPart } from './lexical.ts';
 import type { Gap, Need, ScoredBlock } from './types.ts';
 export interface SelectOptions {
@@ -53,14 +54,14 @@ export declare function sentenceRanges(text: string): {
     end: number;
 }[];
 /**
- * Excerpt of a block text, built from the text with page-UI noise stripped: the
+ * Excerpt of a block text, built from the text with inline HTML (unless `source.plainText`) and page-UI noise stripped: the
  * whole text when it fits, else a window of consecutive sentences (<= `max`
  * characters) centred on the highest-scoring sentence (earliest on ties) and
  * grown towards the better-scoring neighbour (the following one on ties). An
  * over-long single sentence is cut at a clause boundary. `…` marks the side(s)
  * that were cut. Empty when the block is nothing but UI labels.
  */
-export declare function excerptOf(text: string, parts: readonly QueryPart[], max: number, anchorPart?: QueryPart): string;
+export declare function excerptOf(text: string, parts: readonly QueryPart[], max: number, anchorPart?: QueryPart, source?: ExcerptSource): string;
 export interface SelectedBlock {
     block: ScoredBlock;
     excerpt: string;

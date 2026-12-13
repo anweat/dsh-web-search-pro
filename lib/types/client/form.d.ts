@@ -3,7 +3,7 @@ import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client';
 import { type RubricKind } from '../pipeline/rubrics-spec.ts';
 import type { Context } from './context-types.ts';
 import { BUDGET_SPECS, CREDENTIAL_IDS, FIELD_SPECS, KEYED_SPECS, PATH_SPECS, type CredentialId, type FieldSpec, type SettingField } from './form-specs.ts';
-import { type OverlayView, type StatusView, type TrialRequest, type TrialResult } from '../rpc-types.ts';
+import { type OverlayView, type PlatformDetail, type PlatformRow, type StatusView, type TrialRequest, type TrialResult } from '../rpc-types.ts';
 import { type SyncedConfig } from './synced-config.ts';
 export { BUDGET_SPECS, CREDENTIAL_IDS, FIELD_SPECS, KEYED_SPECS, PATH_SPECS };
 export type { CredentialId, SettingField };
@@ -61,6 +61,27 @@ export interface OverlayCardState {
     };
     view?: OverlayView;
 }
+/** What the card knows of the own platforms (自有平台), read and edited over the RPC channel. */
+export interface PlatformsCardState {
+    loading: boolean;
+    /** The channel answered with an error, or there is none. */
+    failed: boolean;
+    /** A write is running: the buttons wait. */
+    busy: boolean;
+    /** The last read or write that did not go through, as the plugin worded it. */
+    error?: string;
+    list?: PlatformRow[];
+    /** The platforms the user has opened, by id. */
+    details: Record<string, PlatformDetail>;
+}
+/** The outcome of an own-platform edit from the card. */
+export type PlatformWrite = {
+    ok: true;
+} | {
+    ok: false;
+    message: string;
+};
+export type PlatformEndpoint = 'platforms.setDirection' | 'platforms.setRate' | 'platforms.revert' | 'platforms.remove';
 /** What the card knows from the running plugin over its private RPC channel (rpc-types.ts); empty where the Host has no transport. */
 export interface ServerState {
     /** The Host has the transport: live readiness and "Try it" are possible. */
@@ -83,6 +104,7 @@ export interface ServerState {
         budgetMs?: number;
     };
     overlay: OverlayCardState;
+    platforms: PlatformsCardState;
 }
 export interface WebSearchCardState {
     available: boolean;
@@ -152,6 +174,16 @@ export declare class WebSearchSettingsController {
      * makes, at the leaf the item is about), and only when that landed ask the plugin to drop the entry. A failed write leaves both as they were.
      */
     adoptOverlay(key: string): Promise<boolean>;
+    private setPlatforms;
+    /** Read the own platforms (once when the panel opens, after every write, and on the refresh button); the ones the user has open are read again too. */
+    refreshPlatforms(): Promise<void>;
+    /** Read one platform in full (when its row is opened). */
+    loadPlatform(id: string): Promise<void>;
+    /**
+     * An edit of a platform as the user (direction points, rate, revert, remove). The plugin checks it like the agent action and stores a
+     * version noted `card: ...`; a refusal comes back as its message, for the dialog to show (the group does not repeat it). The list is read again after.
+     */
+    writePlatform(endpoint: PlatformEndpoint, payload: Record<string, unknown>): Promise<PlatformWrite>;
     /** Run one search of a custom CLI draft (rpc-types.ts `trial`). The outcome lands in `server.trial`. */
     runTrial(request: TrialRequest): Promise<void>;
     clearTrial(): void;
@@ -172,6 +204,9 @@ export declare class WebSearchSettingsController {
         refreshOverlay: () => void;
         revokeOverlay: (keys: readonly string[] | "all") => void;
         adoptOverlay: (key: string) => void;
+        refreshPlatforms: () => void;
+        loadPlatform: (id: string) => void;
+        writePlatform: (endpoint: PlatformEndpoint, payload: Record<string, unknown>) => Promise<PlatformWrite>;
         runTrial: (request: TrialRequest) => void;
         clearTrial: () => void;
     };
