@@ -25,6 +25,7 @@ export const ANONYMOUS_SOURCES: readonly AnonymousSource[] = [
   { id: 'semanticscholar', name: 'Semantic Scholar', use: 'srcUseSemanticscholar' },
   { id: 'anysearch', name: 'AnySearch', use: 'srcUseAnysearch' },
   { id: 'you', name: 'You.com', use: 'srcUseYou' },
+  { id: 'parallel-mcp', name: 'Parallel', use: 'srcUseParallel' },
   { id: 'arxiv', name: 'arXiv', use: 'srcUseArxiv' },
   { id: 'pubmed', name: 'PubMed', use: 'srcUsePubmed' },
   { id: 'v2ex', name: 'V2EX', use: 'srcUseV2ex' },
