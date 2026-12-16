@@ -345,6 +345,8 @@ test('parallel-mcp: direct keyless web_search, structured results, clean links a
   assert.equal(call.url, 'https://mcp.parallel.ai/mcp')
   assert.equal(call.init.method, 'POST')
   assert.equal(call.headers.accept, 'application/json, text/event-stream')
+  const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(call.headers['user-agent'], 'dsh-web-search-pro/' + version)
   assert.equal(call.headers.authorization, undefined)
   assert.deepEqual(call.body, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_search', arguments: { objective: 'docs', search_queries: ['docs'] } } })
   assert.equal(usage[0].provider, 'parallel-mcp')

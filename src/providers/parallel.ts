@@ -1,5 +1,6 @@
 /** Anonymous web search via Parallel's remote MCP server. No host MCP registration or CLI required. */
 import type { WebSearchSource } from '@deepseek-ai/dsh-web'
+import pkg from '../../package.json' with { type: 'json' }
 import { EngineError, type Engine, type EngineDeps } from '../engines.ts'
 import { recordRequest, requestProvider, statusFailure } from './http.ts'
 import type { ProviderAdapter } from './registry.ts'
@@ -59,6 +60,7 @@ export function parallelEngine(deps: EngineDeps): Engine {
     async search(query, count, signal) {
       const res = await requestProvider('Parallel', ENDPOINT, {
         deps, signal, method: 'POST', redirect: 'error',
+        userAgent: `dsh-web-search-pro/${pkg.version}`,
         headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
         body: JSON.stringify({
           jsonrpc: '2.0', id: 1, method: 'tools/call',
