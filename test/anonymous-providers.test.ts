@@ -16,6 +16,7 @@ import { stackExchangeEngine, stackExchangeUrl, parseStackExchange, stackExchang
 import { openAlexEngine, openAlexUrl, parseOpenAlex, reconstructAbstract, openAlexBlock, openAlexAdapter } from '../src/providers/openalex.ts'
 import { semanticScholarEngine, semanticScholarUrl, parseSemanticScholar, semanticScholarAdapter } from '../src/providers/semanticscholar.ts'
 import { anySearchEngine, anySearchBody, parseAnySearch, anySearchBlock, anySearchAdapter, ANYSEARCH_URL } from '../src/providers/anysearch.ts'
+import { parallelEngine } from '../src/providers/parallel.ts'
 import { youComEngine, parseYouCom, youComAdapter, YOU_KEYLESS_URL, YOU_KEYED_URL, YOU_USER_AGENT, YOU_KEYLESS_MAX_COUNT, YOUCOM_KEY_ENV } from '../src/providers/youcom.ts'
 import { searxngEngine, searxngBase, searxngUrl, parseSearxng, searxngAdapter } from '../src/providers/searxng.ts'
 import { KEYED_SOURCE_IDS } from '../src/providers/keyed.ts'
@@ -325,8 +326,55 @@ test('anysearch: a 402 with generated credentials becomes quota_exhausted and th
   assert.ok(!/hunter2|abcdefghijklmnop/.test(redacted) && redacted.endsWith('ok'), redacted)
 })
 
-// ── SearXNG ─────────────────────────────────────────────────────────────────
+// ── Parallel ────────────────────────────────────────────────────────────────
 
+test('parallel-mcp: direct keyless web_search, structured results, clean links and local count cap', async () => {
+  const results = [
+    { url: 'file:///tmp/a' }, { url: 'https://a:b@example.org' }, null,
+    { url: 'https://example.org/docs', title: ' Docs ', excerpts: ['one', null, 'two'] },
+    { url: 'https://example.org/docs' }, { url: 'https://example.org/b', excerpts: ['b'.repeat(520)] },
+    { url: 'https://example.org/c' },
+  ]
+  const { engine, calls, usage } = harness(parallelEngine, () => reply(200, {
+    jsonrpc: '2.0', id: 1, result: { structuredContent: { results }, content: [{ type: 'text', text: 'ignore' }] },
+  }))
+  const r = await engine.search('docs', 2)
+  assert.deepEqual(r.sources, [{ url: 'https://example.org/docs', title: 'Docs', snippet: 'one two' }, { url: 'https://example.org/b', snippet: 'b'.repeat(500) }])
+  assert.equal(calls.length, 1)
+  const call = calls[0]!
+  assert.equal(call.url, 'https://mcp.parallel.ai/mcp')
+  assert.equal(call.init.method, 'POST')
+  assert.equal(call.headers.accept, 'application/json, text/event-stream')
+  const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(call.headers['user-agent'], 'dsh-web-search-pro/' + version)
+  assert.equal(call.headers.authorization, undefined)
+  assert.deepEqual(call.body, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_search', arguments: { objective: 'docs', search_queries: ['docs'] } } })
+  assert.equal(usage[0].provider, 'parallel-mcp')
+})
+
+test('parallel-mcp: stream notifications and multi-line events with JSON in a text block', async () => {
+  const content = [{ type: 'text', text: JSON.stringify({ results: [{ url: 'https://example.org' }] }) }]
+  const sse = ['event: message', 'data: {"jsonrpc":"2.0","method":"notifications/progress"}', '',
+    'data: {"jsonrpc":"2.0","id":1,', 'data: "result":' + JSON.stringify({ content }) + '}', '', ''].join('\r\n')
+  const { engine } = harness(parallelEngine, () => reply(200, sse, { 'content-type': 'text/event-stream' }))
+  assert.deepEqual((await engine.search('query', 1)).sources, [{ url: 'https://example.org' }])
+})
+
+test('parallel-mcp: distinguish cooldowns, tool errors, malformed replies and empty results', async () => {
+  const error = (body: unknown) => fails(harness(parallelEngine, () => reply(200, body)).engine.search('q', 1))
+  const rate = await fails(harness(parallelEngine, () => reply(429, '', { 'retry-after': '42' })).engine.search('q', 1))
+  assert.equal(rate.code, 'ENGINE_RATE_LIMIT')
+  assert.equal(rate.retryAfterMs, 42_000)
+  assert.equal((await error({ id: 1, error: { code: -32000, message: 'Free-tier rate limit' } })).code, 'ENGINE_RATE_LIMIT')
+  const tool = await error({ id: 1, result: { isError: true, content: [{ type: 'text', text: 'sensitive' }] } })
+  assert.equal(tool.code, 'ENGINE_ERROR')
+  assert.doesNotMatch(tool.message, /sensitive/)
+  assert.equal((await error({ id: 2, result: {} })).code, 'ENGINE_ERROR')
+  assert.equal((await error({ id: 1, result: {} })).code, 'ENGINE_ERROR')
+  assert.equal((await error({ id: 1, result: { structuredContent: { results: [] } } })).code, 'ENGINE_EMPTY')
+})
+
+// ── You.com ─────────────────────────────────────────────────────────────────
 
 test('you: live fixture mapping, keyless GET (no X-API-Key), User-Agent, count capped at 50', async () => {
   const sources = parseYouCom(fixture('youcom-search.json'), 5)
@@ -386,6 +434,8 @@ test('you: empty results are ENGINE_EMPTY; keyless 402/429 point at YDC_API_KEY;
   assert.equal(unauth.code, 'ENGINE_AUTH')
   assert.equal(unauth.retryable, false)
 })
+
+// ── SearXNG ─────────────────────────────────────────────────────────────────
 
 test('searxng: available only with searxngUrl; JSON request; a private self-hosted URL is allowed, credentials in the URL and redirects are not', async () => {
   const noUrl = harness(searxngEngine, () => reply(200, {}))
@@ -525,9 +575,11 @@ test('S1 plans: the vertical sources serve academic / experience, never displace
   assert.ok(exp.providers.some(p => p.id === 'hackernews') && !exp.providers.some(p => p.id === 'v2ex'), 'English experience: Hacker News in, V2EX out of the first plan')
   const code = plan(task('fix a Postgres error', 'postgres replication slot error', 'docs_code'))
   assert.deepEqual(code.providers.map(p => p.id), ['ddg', 'bing', 'github'])
+  const preferred = plan(task('look up Python docs', 'Python TaskGroup', 'docs_code'), { priority: ['parallel-mcp'] })
+  assert.equal(preferred.providers[0]?.id, 'parallel-mcp')
   assert.ok(code.wanted.includes('stackexchange') && !code.providers.some(p => p.id === 'stackexchange'))
   for (const p of [academic, exp, code, plan(task('background of Raft', 'raft consensus', 'general')), plan(task('latest Go release', 'go release', 'news_fact'))]) {
-    assert.ok(!p.providers.some(x => ['anysearch', 'searxng', 'you'].includes(x.id)), 'the keyless / self-hosted web engines are not planned by default')
+    assert.ok(!p.providers.some(x => ['anysearch', 'searxng', 'you', 'parallel-mcp'].includes(x.id)), 'the keyless / self-hosted web engines are not planned by default')
   }
   const general = plan(task('background of Raft', 'raft consensus', 'general'))
   assert.equal(general.wanted.at(-1), 'wikipedia')

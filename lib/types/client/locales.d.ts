@@ -183,6 +183,7 @@ export declare const zh: {
     readonly srcUseSemanticscholar: "学术论文；匿名额度常被占满";
     readonly srcUseAnysearch: "匿名通用搜索，额度有限";
     readonly srcUseYou: "You.com 通用搜索，免 Key，可选 YDC_API_KEY";
+    readonly srcUseParallel: "Parallel 网页搜索，免 Key，无需安装 CLI";
     readonly srcUseArxiv: "预印本论文";
     readonly srcUsePubmed: "生物医学文献";
     readonly srcUseV2ex: "中文社区讨论";
@@ -822,6 +823,7 @@ export declare const en: {
     readonly srcUseSemanticscholar: "Papers; the anonymous pool is often full";
     readonly srcUseAnysearch: "Anonymous general search, limited allowance";
     readonly srcUseYou: "You.com general search, no key required, optional YDC_API_KEY";
+    readonly srcUseParallel: "Parallel web search, no key or CLI required";
     readonly srcUseArxiv: "Preprints";
     readonly srcUsePubmed: "Biomedical literature";
     readonly srcUseV2ex: "Chinese community discussion";

@@ -18,6 +18,7 @@ import { stackExchangeAdapter } from './stackexchange.ts'
 import { openAlexAdapter } from './openalex.ts'
 import { semanticScholarAdapter } from './semanticscholar.ts'
 import { anySearchAdapter } from './anysearch.ts'
+import { parallelAdapter } from './parallel.ts'
 import { youComAdapter } from './youcom.ts'
 import { searxngAdapter } from './searxng.ts'
 import { tavilyAdapter } from './tavily.ts'
@@ -122,6 +123,7 @@ export function builtinAdapters(): ProviderAdapter[] {
     semanticScholarAdapter,
     anySearchAdapter,
     youComAdapter,
+    parallelAdapter,
     searxngAdapter,
     // DeepSeek Search API (0.2.3): the "common" source, executable once its API key resolves.
     deepseekAdapter,
