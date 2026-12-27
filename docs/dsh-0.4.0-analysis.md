@@ -39,7 +39,7 @@
 ## 3. 升级到 0.4.0 后测试与开发依赖
 
 - 开发依赖整体升到 `@deepseek-ai/dsh-*@0.4.0-rc.1`，cordis `~4.3.0`，cordis-plugin-group / include `1.3.0`，cosmokit `~1.11.0`，schemastery `~3.21.0`（React 19.3 不变）。
-- `pnpm run verify`（typecheck、`test:peers`、build、1372 条单元测试、client bundle 检查、文档链接检查）在 0.4.0-rc.1 类型上全部通过，没有测试需要改动。
+- `pnpm run verify`（typecheck、`test:peers`、build、1374 条单元测试、client bundle 检查、文档链接检查）在 0.4.0-rc.1 类型上全部通过。测试改动只是让 settings 的 mock 上下文把凭据命名空间同时挂在 `ctx.get` 上（与真实宿主一致），另加一条解析顺序的单元测试。
 
 ## 4. 验证方式与限制
 

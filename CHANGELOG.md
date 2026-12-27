@@ -9,7 +9,7 @@
 - **兼容 DSH 0.4.0 线：** 每个受管 `@deepseek-ai/dsh-*` peer 增加第五段 `>=0.4.0-rc.1 <0.4.1-0`（`engines.dsh` 同步）；cordis peer 改为 `~4.0.4 || ~4.1.0 || ~4.2.0 || ~4.3.0`（0.3.0 线宿主带 cordis 4.2，0.4.0 线宿主带 4.3）；`@anweat/dsh-browser` 可选 peer 改为 `^0.2.0 || ^0.3.0 || ^0.4.0`；`0.4.0-alpha.x`、`0.4.1` 及以上、`0.3.1-rc.x` 都被拒绝。
 - **关联服务键改用 `:`：** cordis 4.3 把关联子服务的键名从 `.` 改为 `:`（`remote.<namespace>` → `remote:<namespace>` 等）；0.4.0 目前仍把 `.` 静默归一化，但后续版本会移除这层兼容。凭据命名空间在 0.4.0 线是 `remote:credentials`、在 0.2.x / 0.3.0 线是 `remote.credentials`（cordis 4.2 不认识冒号写法），所以客户端不再把任一键写进静态 `inject`：`src/client/credentials-remote.ts` 在运行时先找 `remote:credentials`、再回退 `remote.credentials`，`index.ts` 用 `ctx.inject([key])` 对两个键都注册等待，命名空间挂载后重新读取凭据状态；`src/client/form.ts` 经这个解析器调用 `describe` / `set`。
 - **0.4.0 的其余破坏性变更与本插件无关**（`ctx.on` 的布尔 `prepend` 简写、`timer` 服务改 `std:timer`、`ctx.agentLoop.create()` 改 `ctx.agents.create()`、workspace / schedule 存储升版等）。宿主接口已逐项核对，`lib/` 除客户端注入键外不变。详见 [DSH 0.4.0 变更分析](docs/dsh-0.4.0-analysis.md) 与 [验证记录](docs/validation/2026-12-27-dsh-0.4.0-rc.1.md)。
-- **开发依赖**升到 `0.4.0-rc.1`（cordis `~4.3.0`、schemastery `~3.21.0`、cosmokit `~1.11.0`、cordis-plugin-group / include `1.3.0`）；`pnpm run verify` 通过（1372 项测试，0 失败）。
+- **开发依赖**升到 `0.4.0-rc.1`（cordis `~4.3.0`、schemastery `~3.21.0`、cosmokit `~1.11.0`、cordis-plugin-group / include `1.3.0`）；`pnpm run verify` 通过（1374 项测试，0 失败）。
 - **验证**：隔离宿主 `0.4.0-rc.1` 上经兼容性 harness 跑通 headless `web_call`；Web 设置卡片通道与客户端 bundle 在 0.4.0 Web 上尚未验证。
 
 ## 0.3.2（2026-12-13）
