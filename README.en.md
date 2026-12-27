@@ -18,9 +18,9 @@ An enhanced web search plugin for [DeepSeek Harness](https://github.com/deepseek
 | Item | Range |
 |---|---|
 | dsh-web-search-pro | `0.3.2` |
-| DSH host (`engines.dsh`, the same range as the dsh peers) | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0`; verified on `0.2.0-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1` |
-| cordis (peer) | `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0` (0.2.2-line hosts ship 4.1.x, 0.3.0-line hosts 4.2.x) |
-| Optional companion `@anweat/dsh-browser` | `^0.2.0 \|\| ^0.3.0` (on 0.2.1-line hosts it must be `0.2.2` or later; on 0.2.2-line hosts use `0.2.3` or later; on 0.3.0-line hosts use a release that declares DSH 0.3.0 support) |
+| DSH host (`engines.dsh`, the same range as the dsh peers) | `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0 \|\| >=0.2.2-rc.1 <0.2.3-0 \|\| >=0.3.0-rc.1 <0.3.1-0 \|\| >=0.4.0-rc.1 <0.4.1-0`; verified on `0.2.0-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.1-rc.5`, `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1`, `0.4.0-rc.1` |
+| cordis (peer) | `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0 \|\| ~4.3.0` (0.2.2-line hosts ship 4.1.x, 0.3.0-line hosts 4.2.x, 0.4.0-line hosts 4.3.x) |
+| Optional companion `@anweat/dsh-browser` | `^0.2.0 \|\| ^0.3.0 \|\| ^0.4.0` (on 0.2.1-line hosts it must be `0.2.2` or later; on 0.2.2-line hosts use `0.2.3` or later; on 0.3.0-line hosts use a release that declares DSH 0.3.0 support; on 0.4.0-line hosts use a release that declares DSH 0.4.0 support) |
 | DSH 0.1.x hosts or dsh-browser 0.1.x | Stay on `dsh-web-search-pro@0.1.15`; it is no longer updated |
 
 **Settings card channel on the 0.2.2 line**: the host's `connection.rpc.handle()` throws for external plugins under cordis 4.1 (root cause: the host's `dsh-client-connection` `register()` reads `owner.webServer`, and cordis 4.1 checks `inject` at the service's definition site). The plugin calls `handle` through a derived context that owns `webServer` (`ctx.extend({ webServer: ctx.get('webServer') })`): public Context API only, no private host method, the same code on all three host lines (0.2.0-rc.2, 0.2.1-rc.5, 0.2.2-rc.1). The approach comes from [anweat/dsh-browser#49](https://github.com/anweat/dsh-browser/issues/49) (@shuaigekda). If mounting fails the plugin prints one console warning and keeps running (live status, agent-edits panel and CLI dry-run unavailable). See the [CHANGELOG](./CHANGELOG.md) and the [validation record](docs/validation/2026-11-05-dsh-0.2.2.md) (Chinese).

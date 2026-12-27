@@ -147,7 +147,7 @@ function cardOn(h: PluginHarness) {
   const handler = h.rpc.get(RPC_CHANNEL)
   const calls: string[] = []
   const rpc = { call: async (_channel: string, endpoint: string, payload: unknown) => { calls.push(endpoint); return handler(endpoint, payload) } }
-  const ctx = { remote: { credentials: { describe: async () => ({ ok: true, value: {} }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' ? { rpc } : undefined) }
+  const ctx = { remote: { credentials: { describe: async () => ({ ok: true, value: {} }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' ? { rpc } : name === 'remote:credentials' || name === 'remote.credentials' ? (ctx as unknown as { remote: { credentials: unknown } }).remote.credentials : undefined) }
   return { controller: new WebSearchSettingsController(new ScopeStub({ engines: ['ddg'] }), ctx as never), calls }
 }
 

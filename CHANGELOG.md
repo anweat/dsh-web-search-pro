@@ -2,6 +2,16 @@
 
 ## 未发布
 
+**用户能得到什么：** 插件现在也能在 DSH 0.4.0 线（`0.4.0-rc.1` 起）上安装和运行，同时继续支持 0.2.0-rc.2、0.2.1-rc.2 ~ rc.5 与 0.2.2 线、0.3.0 线。没有 Config schema 变化，搜索与抓取行为不变。
+
+**谁应该升级：** 准备升级到 DSH 0.4.0（含 Desktop 0.4.0）的用户必须升级——0.3.2 的 peer 把 0.4.0 挡在外面。留在 0.3.0 及更早宿主上的用户可升可不升。
+
+- **兼容 DSH 0.4.0 线：** 每个受管 `@deepseek-ai/dsh-*` peer 增加第五段 `>=0.4.0-rc.1 <0.4.1-0`（`engines.dsh` 同步）；cordis peer 改为 `~4.0.4 || ~4.1.0 || ~4.2.0 || ~4.3.0`（0.3.0 线宿主带 cordis 4.2，0.4.0 线宿主带 4.3）；`@anweat/dsh-browser` 可选 peer 改为 `^0.2.0 || ^0.3.0 || ^0.4.0`；`0.4.0-alpha.x`、`0.4.1` 及以上、`0.3.1-rc.x` 都被拒绝。
+- **关联服务键改用 `:`：** cordis 4.3 把关联子服务的键名从 `.` 改为 `:`（`remote.<namespace>` → `remote:<namespace>` 等）；0.4.0 目前仍把 `.` 静默归一化，但后续版本会移除这层兼容。凭据命名空间在 0.4.0 线是 `remote:credentials`、在 0.2.x / 0.3.0 线是 `remote.credentials`（cordis 4.2 不认识冒号写法），所以客户端不再把任一键写进静态 `inject`：`src/client/credentials-remote.ts` 在运行时先找 `remote:credentials`、再回退 `remote.credentials`，`index.ts` 用 `ctx.inject([key])` 对两个键都注册等待，命名空间挂载后重新读取凭据状态；`src/client/form.ts` 经这个解析器调用 `describe` / `set`。
+- **0.4.0 的其余破坏性变更与本插件无关**（`ctx.on` 的布尔 `prepend` 简写、`timer` 服务改 `std:timer`、`ctx.agentLoop.create()` 改 `ctx.agents.create()`、workspace / schedule 存储升版等）。宿主接口已逐项核对，`lib/` 除客户端注入键外不变。详见 [DSH 0.4.0 变更分析](docs/dsh-0.4.0-analysis.md) 与 [验证记录](docs/validation/2026-12-27-dsh-0.4.0-rc.1.md)。
+- **开发依赖**升到 `0.4.0-rc.1`（cordis `~4.3.0`、schemastery `~3.21.0`、cosmokit `~1.11.0`、cordis-plugin-group / include `1.3.0`）；`pnpm run verify` 通过（1372 项测试，0 失败）。
+- **验证**：隔离宿主 `0.4.0-rc.1` 上经兼容性 harness 跑通 headless `web_call`；Web 设置卡片通道与客户端 bundle 在 0.4.0 Web 上尚未验证。
+
 ## 0.3.2（2026-12-13）
 
 **用户能得到什么：** 多一个可选的通用网页来源 You.com（引擎 id `you`），不需要 key 就能用；MCP 服务器 `dsh-web-mcp` 也能从 dsh 凭据里拿到它的可选 key。没有破坏性变更，支持的宿主范围不变，默认引擎链不变。
@@ -377,3 +387,4 @@ dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.1
 | `0.2.3` | **两条宿主线同时支持**：`dsh-v0.2.0-rc.2`（0.2.0 线）与 `dsh-v0.2.1-rc.2` ~ `rc.4`（0.2.1 线）；peer `>=0.2.0-rc.2 <0.2.1-0 \|\| >=0.2.1-rc.2 <0.2.2-0`，cordis `~4.0.4`；可选 `@anweat/dsh-browser ^0.2.0`（0.2.0 线配 Browser `0.2.0` / `0.2.1` / `0.2.2`，0.2.1 线配 `0.2.2` 起） | 接入 DeepSeek Search / Fetch API 并标为“常用”（按请求计费）；设置面板同步调整。无破坏性变更，但**已有 `DEEPSEEK_API_KEY` 的用户升级后默认搜索会走这个付费接口**（`sources.disabled: [deepseek]` 关闭）。宿主适配没有改任何运行时代码，验证见 `docs/validation/2026-10-28-host-lines-and-install.md`；测试数见 [0.2.3](#0232026-10-28) |
 | `0.2.4` | 三条宿主线：0.2.0-rc.2、0.2.1-rc.2 ~ rc.5、0.2.2-rc.1 起；peer 三段并联，cordis `~4.0.4 \|\| ~4.1.0`；0.2.2 线配 Browser `0.2.3` 起 | 适配 DSH 0.2.2 线（`fiber.effectiveConfig`、设置卡片 RPC 通道）；无破坏性变更。详见 [0.2.4](#0242026-11-09) |
 | `0.3.0` | 四条宿主线：上面三条加 `dsh-v0.3.0-rc.1` 起（0.3.0 线）；peer 四段并联，cordis `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0`；可选 `@anweat/dsh-browser ^0.2.0 \|\| ^0.3.0`（0.3.0 线配声明支持 DSH 0.3.0 的版本） | 只改 peer 范围、开发依赖与测试，`lib/` 与 0.2.4 逐字节相同；真实宿主 0.3.0-rc.1（headless + Web）与 0.2.2-rc.5（headless）验证。详见 [0.3.0](#0302026-12-13) |
+| `0.4.0`（未发布，本分支） | 五条宿主线：上面四条加 `dsh-v0.4.0-rc.1` 起（0.4.0 线）；peer 五段并联，cordis `~4.0.4 \|\| ~4.1.0 \|\| ~4.2.0 \|\| ~4.3.0`；可选 `@anweat/dsh-browser ^0.2.0 \|\| ^0.3.0 \|\| ^0.4.0`（0.4.0 线配声明支持 DSH 0.4.0 的版本） | 客户端注入键 `remote.credentials` → `remote:credentials`，其余运行时代码与 0.3.2 相同；隔离宿主 0.4.0-rc.1 headless 验证，Web 侧待验证。详见 [DSH 0.4.0 变更分析](docs/dsh-0.4.0-analysis.md) |

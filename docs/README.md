@@ -36,6 +36,7 @@
 ## 宿主升级分析
 
 - [dsh-0.3.0-analysis.md](./dsh-0.3.0-analysis.md)：DSH 0.3.0 相对 0.2.2 的破坏性变更、新特性，本插件的适配与跟进建议。
+- [dsh-0.4.0-analysis.md](./dsh-0.4.0-analysis.md)：DSH 0.4.0 相对 0.3.0 的破坏性变更（关联服务键改用 `:`、cordis 4.3 等）与本插件的适配。
 
 ## validation/：验证记录（原样保留）
 

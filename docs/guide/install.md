@@ -7,7 +7,7 @@
 ## 用 DSH CLI 安装
 
 ```bash
-# 默认安装（面向 dsh-v0.2.0-rc.2、dsh-v0.2.1-rc.2 ~ rc.5、dsh-v0.2.2-rc.1 起与 dsh-v0.3.0-rc.1 起宿主；浏览器插件可选，需要读取渲染页 / 浏览器平台时一起装，版本要与宿主线匹配，见“兼容范围”）：
+# 默认安装（面向 dsh-v0.2.0-rc.2、dsh-v0.2.1-rc.2 ~ rc.5、dsh-v0.2.2-rc.1 起、dsh-v0.3.0-rc.1 起与 dsh-v0.4.0-rc.1 起宿主；浏览器插件可选，需要读取渲染页 / 浏览器平台时一起装，版本要与宿主线匹配，见“兼容范围”）：
 dsh plugin --profile web add @anweat/dsh-browser dsh-web-search-pro@0.3.2
 # 不需要浏览器能力时，只装本插件即可：
 dsh plugin --profile web add dsh-web-search-pro@0.3.2
