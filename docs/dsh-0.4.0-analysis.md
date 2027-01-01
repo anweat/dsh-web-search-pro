@@ -45,4 +45,5 @@
 
 - **隔离宿主**：`@deepseek-ai/dsh@0.4.0-rc.1` 装在工作区下的隔离前缀（不碰生产 `~/.dsh`），把本分支打出的 tgz 经 `file:` 装进一个 headless profile，用 fork 上的兼容性 harness（`test/compat/run-compat.sh`，不在本次提交里）驱动一轮带 mock 模型、`web_call cache.stats` 的回合，拿到 completed 的工具结果。
 - **没有测到的**：Web profile 的设置卡片私有 RPC 通道（`connection.rpc.handle`）、客户端 bundle 在 0.4.0 Web 里的渲染（`remote:credentials` 注入是否解析成功只能靠真实 Web 宿主）、`ctx.deepseekAuth` 宿主凭据路径、与 `@anweat/dsh-browser` 同装（声明支持 DSH 0.4.0 的 browser 版本尚未发布）。这些要在真实 Web 宿主上补验。
+- **后续（2027-01-02）**：发版前在 `0.4.0-rc.2` 上补验了其中三项：设置卡片通道、客户端 bundle 与凭据读写、和 `@anweat/dsh-browser` 0.3.3 同装，都通过，见 [验证记录](./validation/2027-01-02-dsh-0.4.0-rc.2.md)。`ctx.deepseekAuth` 仍没有测。开发依赖也升到了 `0.4.0-rc.2`；插件版本定为 0.3.3。
 - 记录见 [验证记录](./validation/2026-12-27-dsh-0.4.0-rc.1.md)。
