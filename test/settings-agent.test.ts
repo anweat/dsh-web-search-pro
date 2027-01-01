@@ -75,7 +75,7 @@ function controllerWith(initial: OverlayView | undefined, options: { mutateOk?: 
       return { ok: false, error: { message: 'no' } }
     },
   }
-  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => name === 'connection' ? { rpc } : undefined }
+  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => name === 'connection' ? { rpc } : name === 'remote:credentials' || name === 'remote.credentials' ? (ctx as unknown as { remote: { credentials: unknown } }).remote.credentials : undefined }
   const controller = new WebSearchSettingsController(scope, ctx as never)
   return { controller, scope, calls }
 }

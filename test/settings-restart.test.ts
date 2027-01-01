@@ -120,7 +120,7 @@ test('the save bar names the start-up settings a save would not apply yet; the m
 function withRpc(status: unknown) {
   const scope = new ScopeStub({ engines: ['ddg'], toolSurface: 'indexed' })
   const rpc = { call: async (channel: string, endpoint: string) => channel === RPC_CHANNEL && endpoint === 'status' ? { ok: true, value: status } : { ok: false, error: { message: 'no' } } }
-  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => name === 'connection' ? { rpc } : undefined }
+  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => name === 'connection' ? { rpc } : name === 'remote:credentials' || name === 'remote.credentials' ? (ctx as unknown as { remote: { credentials: unknown } }).remote.credentials : undefined }
   return new WebSearchSettingsController(scope, ctx as never)
 }
 

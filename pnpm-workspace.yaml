@@ -8,5 +8,5 @@ minimumReleaseAgeExclude:
   # allow CI to consume first-party browser releases without the public-package
   # maturity delay. All third-party packages keep the default age gate.
   - '@anweat/dsh-browser'
-  # DSH 0.3.0-rc.1 and the Cordis 4.2 line it pins were published on 2026-12-12.
+  # DSH 0.4.0-rc.2 was published on 2026-12-29, the Cordis 4.3 line it pins on 2026-12-27.
   - '@deepseek-ai/*'

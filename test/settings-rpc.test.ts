@@ -102,7 +102,7 @@ test('the handler is registered on the Host transport under the plugin\'s own ch
 
 function controllerWith(rpc: unknown) {
   const scope = new ScopeStub({ engines: ['ddg'] })
-  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' && rpc ? { rpc } : undefined) }
+  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' && rpc ? { rpc } : name === 'remote:credentials' || name === 'remote.credentials' ? (ctx as unknown as { remote: { credentials: unknown } }).remote.credentials : undefined) }
   return new WebSearchSettingsController(scope, ctx as never)
 }
 
@@ -159,7 +159,7 @@ test('DSH 0.3.0 synced Config: a change of the running settings, from anywhere, 
   let statusCalls = 0
   const rpc = { call: async (_c: string, endpoint: string) => { if (endpoint === 'status') statusCalls++; return { ok: true, value: endpoint === 'status' ? { sources: {}, legs: {} } : { revision: 0, items: [], audit: [] } } } }
   const scope = new ScopeStub({ engines: ['ddg'] })
-  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' ? { rpc } : undefined) }
+  const ctx = { remote: { credentials: { describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])) }), set: async () => ({ ok: true, value: {} }) } }, get: (name: string) => (name === 'connection' ? { rpc } : name === 'remote:credentials' || name === 'remote.credentials' ? (ctx as unknown as { remote: { credentials: unknown } }).remote.credentials : undefined) }
   const controller = new WebSearchSettingsController(scope, ctx as never, syncedConfigOf(synced.refs))
   await new Promise(resolve => setTimeout(resolve, 20))
   const initial = statusCalls

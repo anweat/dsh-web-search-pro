@@ -101,19 +101,19 @@ export function harness(base: Record<string, unknown> = BASE, user: Record<strin
   const scope = new ScopeStub(base, user)
   const credentialValues = new Map<string, string>()
   const described: string[][] = []
-  const ctx = {
-    remote: {
-      credentials: {
-        async describe(refs: string[]) {
-          described.push(refs)
-          return { ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: credentialValues.has(ref), writable: true }])) }
-        },
-        async set(ref: string, value: string) {
-          credentialValues.set(ref, value)
-          return { ok: true, value: { ref } }
-        },
-      },
+  const credentials = {
+    async describe(refs: string[]) {
+      described.push(refs)
+      return { ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: credentialValues.has(ref), writable: true }])) }
     },
+    async set(ref: string, value: string) {
+      credentialValues.set(ref, value)
+      return { ok: true, value: { ref } }
+    },
+  }
+  const ctx = {
+    remote: { credentials },
+    get: (name: string) => (name === 'remote:credentials' || name === 'remote.credentials' ? credentials : undefined),
   }
   const controller = new WebSearchSettingsController(scope, ctx as never)
   return { scope, credentialValues, described, controller }

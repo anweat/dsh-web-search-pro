@@ -15,9 +15,13 @@ import { en, zh } from './locales.ts'
 import { ensureStyles } from './styles.ts'
 import type { TrialRequest } from '../rpc-types.ts'
 import { syncedConfigOf } from './synced-config.ts'
+import { CREDENTIALS_REMOTE_KEYS } from './credentials-remote.ts'
 
 export const name = 'web-search-pro-client'
-export const inject = ['slots', 'locale', 'remote', 'remote.credentials', 'configForms']
+// The credentials Remote namespace is `remote:credentials` on cordis 4.3 (DSH 0.4.0 line) and
+// `remote.credentials` on cordis 4.0-4.2 (DSH 0.2.x / 0.3.0 lines); it is resolved at runtime instead
+// of being named here, so the client activates on every supported line.
+export const inject = ['slots', 'locale', 'remote', 'configForms']
 export const NS = 'web-search-pro.card'
 
 export type SettingsCardProps = PropsLocale<typeof NS> & {
@@ -56,6 +60,11 @@ export function apply(ctx: Context, config?: unknown): void {
   const form = ctx.configForms.get<Record<string, unknown>>('web-search-pro')
   const controller = new WebSearchSettingsController(form, ctx, syncedConfigOf(config))
   ctx.effect(() => () => { controller.dispose() }, 'web-search-pro: settings controller')
+  // The Host mounts Remote namespaces asynchronously; re-read the credential states once the running
+  // host's credentials namespace arrives (the key cordis 4.2 does not know simply stays pending).
+  for (const key of CREDENTIALS_REMOTE_KEYS) {
+    ctx.inject([key], () => { void controller.refreshCredentials() })
+  }
 
   // External bundles contribute configuration to their own Plugins detail
   // page, and only while the Host serves this entry's Config schema.

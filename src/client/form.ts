@@ -13,6 +13,7 @@ import { adoptionOf } from './overlay-ops.ts'
 import { watchSynced, type SyncedConfig } from './synced-config.ts'
 import { RESTART_FIELD_LIST } from '../restart.ts'
 import { cliIssues, evidenceIssues, sourcesIssues, nextVersion, providerChoices, unknownRubricIds, type Issue } from './validators.ts'
+import { credentialsRemote } from './credentials-remote.ts'
 
 export { BUDGET_SPECS, CREDENTIAL_IDS, FIELD_SPECS, KEYED_SPECS, PATH_SPECS }
 export type { CredentialId, SettingField }
@@ -594,12 +595,16 @@ export class WebSearchSettingsController {
   }
 
   async refreshCredentials(): Promise<void> {
+    const remote = credentialsRemote(this.ctx)
+    // The Host mounts Remote namespaces asynchronously; index.ts calls this again when the
+    // credentials namespace (remote:credentials on cordis 4.3, remote.credentials on 4.0-4.2) arrives.
+    if (remote === undefined) return
     const generation = ++this.credentialGeneration
     const refs = this.credentialRefs()
     this.credentialRefSignature = stable(refs)
     for (const id of CREDENTIAL_IDS) this.credentialStates[id].loading = true
     this.publish()
-    const response = await this.ctx.remote.credentials.describe([...new Set(Object.values(refs))])
+    const response = await remote.describe([...new Set(Object.values(refs))])
     if (generation !== this.credentialGeneration) return
     if (response.ok) {
       for (const id of CREDENTIAL_IDS) {
@@ -850,10 +855,12 @@ export class WebSearchSettingsController {
   }
 
   private async writeCredential(id: CredentialId, value: string): Promise<boolean> {
+    const remote = credentialsRemote(this.ctx)
+    if (remote === undefined) return false
     const ref = this.credentialRefs()[id]
-    const written = await this.ctx.remote.credentials.set(ref, value)
+    const written = await remote.set(ref, value)
     if (!written.ok) return false
-    const response = await this.ctx.remote.credentials.describe([ref])
+    const response = await remote.describe([ref])
     return response.ok && (response.value[ref]?.configured ?? false)
   }
 
